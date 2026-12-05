@@ -1,9 +1,9 @@
 # hxtPDF
 
-Proof of concept: a PDF library for HyperXTalk, built on
+A PDF Viewer widget and a PDF library for HyperXTalk, built on
 [PDFium](https://pdfium.googlesource.com/pdfium/) through LCB's foreign
-function interface. There is no C glue code; `src/pdf.lcb` binds PDFium
-directly.
+function interface. There is no C glue code; the LCB sources bind PDFium
+directly. The two are separate extensions and each works without the other.
 
 | Platform | PDFium build | Tested |
 |---|---|---|
@@ -13,7 +13,61 @@ directly.
 
 The compiled module is the same file on every platform; only PDFium differs.
 
-## Handlers
+## PDF Viewer widget
+
+`com.hyperxtalk.widget.pdfviewer` (`src/pdfviewer.lcb`). Install
+`com.hyperxtalk.widget.pdfviewer.lce` with the Extension Manager; the widget
+then appears in the Tools palette and its properties in the inspector.
+
+It shows a PDF as one long scrolling document or a page at a time. The mouse
+wheel scrolls, dragging selects text, a double click selects a word, and a
+right click offers Copy, zoom and display choices.
+
+Command-C (Control-C on Windows and Linux) copies the selected text when the
+viewer was the last thing clicked and no field has the keyboard. A widget gets
+no key events, so the viewer does this with a small back script it installs
+(`revHXTPDFViewerKeys`) that handles the engine's `copyKey` message. An app
+whose Edit menu has its own Copy item with that shortcut receives the menu
+pick instead: have the item send `dispatch "copyKey" to this card` and
+fall back to `copy` when `it` is not `handled`.
+
+| Property | |
+|---|---|
+| `source` | path of the PDF file; a relative path is taken from the stack's folder |
+| `displayMode` | `continuous` or `single` |
+| `zoom` | `fitWidth`, `fitPage` or `custom` |
+| `scale` | page size, 1 = actual size; setting it makes the zoom `custom` |
+| `currentPage` | the page shown (continuous: the page at the middle of the view) |
+| `pageCount` | read only |
+| `searchText` | text to highlight wherever it occurs |
+| `searchResults` | read only: a line `page,count` for each page with a match |
+| `pageText` | read only: text of the current page |
+| `visibleText` | read only: text of the pages in view |
+| `documentText` | read only: text of every page, separated by form feeds |
+| `selectionText` | read only: the text the user selected |
+| `visiblePages` | read only: `first,last` |
+| `scrollTop`, `scrollLeft` | scroll position in pixels |
+| `backdropColor` | the colour around the pages |
+| `password` | for a protected file; not saved |
+| `lastError` | read only: why the source could not be opened |
+
+Messages: `pageChanged pPage` and `selectionChanged`.
+
+```
+set the source of widget "PDF Viewer" to tPath
+set the displayMode of widget "PDF Viewer" to "single"
+set the currentPage of widget "PDF Viewer" to 3
+put the pageText of widget "PDF Viewer" into field "Text"
+```
+
+Not there yet: keyboard control (a widget's code is not told about key
+presses in this engine, so page keys and Cmd-C need the stack's own script),
+clickable links, form filling and printing.
+
+## PDF library
+
+`com.hyperxtalk.library.pdf` (`src/pdf.lcb`): the same engine with no
+display, for scripts.
 
 | Handler | Result |
 |---|---|
@@ -40,8 +94,9 @@ pdfClose tDoc
 ## Build and test
 
 ```
-./build.sh              # build/com.hyperxtalk.library.pdf (+ .lce), all platforms
-./test/run.sh           # headless check on test/sample.pdf, output in build/test
+./build.sh              # both extensions (+ .lce files) in build/, all platforms
+./test/run.sh           # headless check of the library on test/sample.pdf
+./test/run.sh viewer    # headless check of the widget, snapshots in build/test
 ./test/run.sh demo      # off-screen snapshot of the demo stack
 ./test/run.sh build_demo  # rebuild demo/PDFDemo.hyperxtalk
 ```
@@ -60,9 +115,11 @@ set the revLibraryMapping["pdfium"] to tPkg & "/code/arm64-mac/pdfium"
 load extension from file (tPkg & "/module.lcm") with resource path tPkg
 ```
 
-`demo/PDFDemo.hyperxtalk` opens in the IDE and loads the library from
-`build/`. Its stack script is kept in `demo/PDFDemo-stackscript.txt`; the
-stack is rebuilt from that file.
+`demo/PDFViewerDemo.hyperxtalk` shows the widget with a small toolbar, and
+`demo/PDFDemo.hyperxtalk` uses the library alone. Both open in the IDE and
+load what they need from `build/` if it is not installed. Each stack's
+script is kept in a `-stackscript.txt` file beside it and the stack is
+rebuilt from that (`./test/run.sh build_viewer_demo`, `build_demo`).
 
 ## PDFium
 

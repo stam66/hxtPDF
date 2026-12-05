@@ -1,0 +1,134 @@
+script "hxtPDFBuildViewerDemo"
+-- Builds demo/PDFViewerDemo.hyperxtalk from demo/PDFViewerDemo-stackscript.txt.
+-- Run with ./test/run.sh build_viewer_demo.
+
+local sLog
+
+on startup
+   put $HXTPDF_OUT & "/build_viewer_demo.log" into sLog
+   put empty into url ("file:" & sLog)
+   try
+      buildDemo
+   catch tError
+      note "ERROR" && tError
+   end try
+   note "END"
+   quit
+end startup
+
+command note pText
+   open file sLog for append
+   write pText & return to file sLog
+   close file sLog
+end note
+
+command setScript pObject, pScript
+   set the script of pObject to pScript
+   if the result is not empty then note "COMPILE ERROR in" && pObject & ":" && the result
+end setScript
+
+function oneLiner pMessage, pCommand
+   return "on" && pMessage & return & "   " & pCommand & return & "end" && word 1 of pMessage
+end oneLiner
+
+function codeFolder
+   if the platform is "MacOS" then return the processor & "-mac"
+   if the platform is "Win32" then return the processor & "-win32"
+   return the processor & "-" & toLower(the platform)
+end codeFolder
+
+command buildDemo
+   local tPkg, tScript
+   put $HXTPDF_ROOT & "/build/com.hyperxtalk.widget.pdfviewer" into tPkg
+   set the revLibraryMapping["pdfium"] to tPkg & "/code/" & codeFolder() & "/pdfium"
+   load extension from file (tPkg & "/module.lcm") with resource path tPkg
+   note "load:" && the result
+   put textDecode(url ("binfile:" & $HXTPDF_ROOT & "/demo/PDFViewerDemo-stackscript.txt"), "utf8") into tScript
+
+   lock messages
+   create invisible stack "PDFViewerDemo"
+   set the defaultStack to "PDFViewerDemo"
+   set the title of stack "PDFViewerDemo" to "PDF Viewer demo"
+   set the width of stack "PDFViewerDemo" to 900
+   set the height of stack "PDFViewerDemo" to 800
+   set the minWidth of stack "PDFViewerDemo" to 760
+   set the minHeight of stack "PDFViewerDemo" to 300
+   set the resizable of stack "PDFViewerDemo" to true
+
+   create button "open"
+   set the label of it to "Open" & numToCodepoint(0x2026)
+   setScript the long id of button "open", oneLiner("mouseUp", "demoChooseFile")
+
+   create button "display"
+   set the style of it to "menu"
+   set the menuMode of it to "option"
+   set the text of it to "Continuous" & return & "Single page"
+   set the menuHistory of it to 1
+   setScript the long id of button "display", "on menuPick pItem" & return \
+         & "   if pItem is " & quote & "Continuous" & quote & " then" & return \
+         & "      set the displayMode of widget " & quote & "viewer" & quote & " to " & quote & "continuous" & quote & return \
+         & "   else" & return \
+         & "      set the displayMode of widget " & quote & "viewer" & quote & " to " & quote & "single" & quote & return \
+         & "   end if" & return & "end menuPick"
+
+   create button "zoom"
+   set the style of it to "menu"
+   set the menuMode of it to "option"
+   set the text of it to "Fit width" & return & "Fit page" & return & "50%" & return & "100%" & return & "150%" & return & "200%"
+   set the menuHistory of it to 1
+   setScript the long id of button "zoom", "on menuPick pItem" & return \
+         & "   if pItem is " & quote & "Fit width" & quote & " then" & return \
+         & "      set the zoom of widget " & quote & "viewer" & quote & " to " & quote & "fitWidth" & quote & return \
+         & "   else if pItem is " & quote & "Fit page" & quote & " then" & return \
+         & "      set the zoom of widget " & quote & "viewer" & quote & " to " & quote & "fitPage" & quote & return \
+         & "   else" & return \
+         & "      set the scale of widget " & quote & "viewer" & quote & " to (char 1 to -2 of pItem) / 100" & return \
+         & "   end if" & return & "end menuPick"
+
+   create field "info"
+   set the lockText of it to true
+   set the traversalOn of it to false
+   set the opaque of it to false
+   set the showBorder of it to false
+   set the text of it to "No document"
+
+   create field "search"
+   set the dontWrap of it to true
+   set the tooltip of it to "Text to find; press Return"
+   setScript the long id of field "search", oneLiner("returnInField", "demoFind") & return & oneLiner("enterInField", "demoFind")
+   create button "find"
+   set the label of it to "Find"
+   setScript the long id of button "find", oneLiner("mouseUp", "demoFind")
+
+   create widget "viewer" as "com.hyperxtalk.widget.pdfviewer"
+
+   setScript the long id of stack "PDFViewerDemo", tScript
+   note "handlers:" && the number of lines of the revAvailableHandlers of stack "PDFViewerDemo"
+   unlock messages
+   dispatch "demoLayout" to stack "PDFViewerDemo"
+   note "layout:" && it
+
+   -- drive it once before saving, to check the scripts
+   set the source of widget "viewer" to $HXTPDF_FILE
+   dispatch "demoUpdateInfo" to stack "PDFViewerDemo"
+   note "info:" && field "info"
+   put "android sdk" into field "search"
+   dispatch "mouseUp" to button "find" with 1
+   note "after find:" && the currentPage of widget "viewer" && "/" && line 1 of the searchResults of widget "viewer"
+   dispatch "menuPick" to button "display" with "Single page"
+   note "display:" && the displayMode of widget "viewer"
+   dispatch "menuPick" to button "zoom" with "150%"
+   note "zoom:" && the zoom of widget "viewer" && the scale of widget "viewer"
+   export snapshot from card 1 of stack "PDFViewerDemo" to file ($HXTPDF_OUT & "/viewer-demo.png") as PNG
+
+   -- save it empty
+   dispatch "menuPick" to button "display" with "Continuous"
+   dispatch "menuPick" to button "zoom" with "Fit width"
+   set the searchText of widget "viewer" to empty
+   put empty into field "search"
+   set the source of widget "viewer" to empty
+   dispatch "demoUpdateInfo" to stack "PDFViewerDemo"
+   set the visible of stack "PDFViewerDemo" to true
+   save stack "PDFViewerDemo" as ($HXTPDF_ROOT & "/demo/PDFViewerDemo.hyperxtalk")
+   note "saved:" && the result
+end buildDemo

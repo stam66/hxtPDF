@@ -1,0 +1,106 @@
+-- Stack script of demo/PDFViewerDemo.hyperxtalk (built from this file by
+-- test/build_viewer_demo.hyperxtalkscript; edit here and run
+-- ./test/run.sh build_viewer_demo).  A PDF Viewer widget with a toolbar.
+-- If the widget is not installed in the IDE it is loaded from ../build.
+
+constant kMargin = 12
+
+on preOpenStack
+   demoLoadWidget
+   set the loc of me to the screenLoc
+   demoLayout
+   demoUpdateInfo
+end preOpenStack
+
+on resizeStack
+   demoLayout
+end resizeStack
+
+-- sent by the widget
+on pageChanged
+   demoUpdateInfo
+end pageChanged
+
+on selectionChanged
+   demoUpdateInfo
+end selectionChanged
+
+command demoLoadWidget
+   local tPkg, tCode
+   if "com.hyperxtalk.widget.pdfviewer" is among the lines of the loadedExtensions then exit demoLoadWidget
+   set the itemDelimiter to "/"
+   put item 1 to -3 of the effective filename of me & "/build/com.hyperxtalk.widget.pdfviewer" into tPkg
+   if there is no file (tPkg & "/module.lcm") then
+      answer "The PDF Viewer widget is not installed and has not been built. Run ./build.sh in" && item 1 to -3 of the effective filename of me
+      exit to top
+   end if
+   if the platform is "MacOS" then
+      put the processor & "-mac" into tCode
+   else if the platform is "Win32" then
+      put the processor & "-win32" into tCode
+   else
+      put the processor & "-" & toLower(the platform) into tCode
+   end if
+   set the revLibraryMapping["pdfium"] to tPkg & "/code/" & tCode & "/pdfium"
+   load extension from file (tPkg & "/module.lcm") with resource path tPkg
+   if the result is not empty then
+      answer "Could not load the PDF Viewer widget:" && the result
+      exit to top
+   end if
+end demoLoadWidget
+
+command demoLayout
+   local tW, tH
+   put the width of me into tW
+   put the height of me into tH
+   set the rect of button "open" of me to kMargin, 10, kMargin + 80, 34
+   set the rect of button "display" of me to kMargin + 90, 10, kMargin + 220, 34
+   set the rect of button "zoom" of me to kMargin + 230, 10, kMargin + 350, 34
+   set the rect of field "info" of me to kMargin + 362, 13, tW - kMargin - 230, 34
+   set the rect of field "search" of me to tW - kMargin - 220, 10, tW - kMargin - 68, 34
+   set the rect of button "find" of me to tW - kMargin - 60, 10, tW - kMargin, 34
+   set the rect of widget "viewer" of me to kMargin, 44, tW - kMargin, tH - kMargin
+end demoLayout
+
+command demoChooseFile
+   answer file "Choose a PDF file" with type "PDF|pdf|PDF "
+   if it is empty then exit demoChooseFile
+   set the source of widget "viewer" of me to it
+   if the lastError of widget "viewer" of me is empty then
+      set the itemDelimiter to "/"
+      set the title of me to item -1 of it
+   end if
+   demoUpdateInfo
+end demoChooseFile
+
+command demoUpdateInfo
+   local tInfo, tChars
+   if the pageCount of widget "viewer" of me is 0 then
+      put "No document" into tInfo
+   else
+      put "Page" && the currentPage of widget "viewer" of me && "of" && the pageCount of widget "viewer" of me into tInfo
+      put the number of chars of the selectionText of widget "viewer" of me into tChars
+      if tChars > 0 then put "   " & tChars && "characters selected" after tInfo
+   end if
+   put tInfo into field "info" of me
+end demoUpdateInfo
+
+-- Highlight the text in the search box and go to the next page that has it.
+command demoFind
+   local tResults, tLine, tPage
+   set the searchText of widget "viewer" of me to line 1 of field "search" of me
+   put the searchResults of widget "viewer" of me into tResults
+   if tResults is empty then
+      if field "search" of me is not empty then beep
+      exit demoFind
+   end if
+   put the currentPage of widget "viewer" of me into tPage
+   repeat for each line tLine in tResults
+      if item 1 of tLine > tPage then
+         set the currentPage of widget "viewer" of me to item 1 of tLine
+         exit demoFind
+      end if
+   end repeat
+   -- past the last one: start again from the first
+   set the currentPage of widget "viewer" of me to item 1 of line 1 of tResults
+end demoFind

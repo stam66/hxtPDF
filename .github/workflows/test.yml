@@ -44,12 +44,17 @@ jobs:
         run: HXT_LCC=C:/HXT/lc-compile.exe HXT_LCI=C:/HXT/modules/lci ./build.sh
       - name: Test
         shell: bash
-        run: HXT_ENGINE=C:/HXT/HyperXTalk.exe ./test/run.sh
-      - name: Upload the extension
+        run: |
+          export HXT_ENGINE=C:/HXT/HyperXTalk.exe
+          ./test/run.sh
+          ./test/run.sh viewer
+      - name: Upload the extensions
         uses: actions/upload-artifact@v4
         with:
-          name: com.hyperxtalk.library.pdf
-          path: build/com.hyperxtalk.library.pdf
+          name: extension-folders
+          path: |
+            build/com.hyperxtalk.library.pdf
+            build/com.hyperxtalk.widget.pdfviewer
           if-no-files-found: error
       - name: Upload the test output
         if: always()
@@ -60,17 +65,17 @@ jobs:
 
   linux:
     name: Linux
-    # the AppImage has no lc-compile, so use the module the Windows job built
+    # the AppImage has no lc-compile, so use the modules the Windows job built
     needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Download the extension
+      - name: Download the extensions
         uses: actions/download-artifact@v4
         with:
-          name: com.hyperxtalk.library.pdf
-          path: build/com.hyperxtalk.library.pdf
+          name: extension-folders
+          path: build
       - name: Cache the HyperXTalk AppImage
         id: appimage
         uses: actions/cache@v4
@@ -90,7 +95,18 @@ jobs:
       - name: Test
         run: |
           export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib"
-          HXT_ENGINE="$PWD/squashfs-root/usr/bin/Runtime/Linux/x86-64/Standalone" ./test/run.sh
+          export HXT_ENGINE="$PWD/squashfs-root/usr/bin/Runtime/Linux/x86-64/Standalone"
+          ./test/run.sh
+          ./test/run.sh viewer
+      - name: Package the extensions
+        # zips each folder into an installable .lce
+        run: ./build.sh libs
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: extensions
+          path: build/*.lce
+          if-no-files-found: error
       - name: Upload the test output
         if: always()
         uses: actions/upload-artifact@v4

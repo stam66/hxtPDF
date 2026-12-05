@@ -1,0 +1,159 @@
+script "hxtPDFViewerTest"
+-- Headless check of the PDF Viewer widget's properties and drawing.
+-- Run with test/run.sh viewer.  Mouse handling needs a real window and is
+-- not covered here.
+
+local sLog, sFailures
+
+on startup
+   put $HXTPDF_OUT & "/viewer.log" into sLog
+   put empty into url ("file:" & sLog)
+   put 0 into sFailures
+   try
+      runTest
+   catch tError
+      note "ERROR" && tError
+      add 1 to sFailures
+   end try
+   note "RESULT:" && sFailures && "failed"
+   note "END"
+   if sFailures > 0 then
+      quit 1
+   end if
+   quit
+end startup
+
+command note pText
+   open file sLog for append
+   write pText & return to file sLog
+   close file sLog
+end note
+
+command check pWhat, pPassed, pDetail
+   if pPassed is true then
+      note "ok  " && pWhat & ":" && pDetail
+   else
+      note "FAIL" && pWhat & ":" && pDetail
+      add 1 to sFailures
+   end if
+end check
+
+function codeFolder
+   if the platform is "MacOS" then return the processor & "-mac"
+   if the platform is "Win32" then return the processor & "-win32"
+   return the processor & "-" & toLower(the platform)
+end codeFolder
+
+command snap pName
+   export snapshot from card 1 of stack "hxtPDFViewerStack" to file ($HXTPDF_OUT & "/viewer-" & pName & ".png") as PNG
+end snap
+
+-- The red, green and blue of a pixel of a card snapshot.
+function cardPixel pX, pY
+   local tData, tAt
+   import snapshot from rect (pX, pY, pX + 1, pY + 1) of card 1 of stack "hxtPDFViewerStack"
+   put the imageData of the last image into tData
+   delete the last image
+   return byteToNum(byte 2 of tData) & "," & byteToNum(byte 3 of tData) & "," & byteToNum(byte 4 of tData)
+end cardPixel
+
+command runTest
+   local tPkg, tViewer, tSample, tBig, tText
+   put $HXTPDF_ROOT & "/build/com.hyperxtalk.widget.pdfviewer" into tPkg
+   note "platform:" && the platform && the processor & ", engine" && the version
+   set the revLibraryMapping["pdfium"] to tPkg & "/code/" & codeFolder() & "/pdfium"
+   load extension from file (tPkg & "/module.lcm") with resource path tPkg
+   check "load extension", the result is empty, the result
+
+   create invisible stack "hxtPDFViewerStack"
+   set the defaultStack to "hxtPDFViewerStack"
+   set the width of stack "hxtPDFViewerStack" to 520
+   set the height of stack "hxtPDFViewerStack" to 640
+   create widget "viewer" as "com.hyperxtalk.widget.pdfviewer"
+   put the long id of widget "viewer" into tViewer
+   set the rect of tViewer to 10,10,510,630
+   check "defaults", the displayMode of tViewer is "continuous" and the zoom of tViewer is "fitWidth" \
+         and the pageCount of tViewer is 0 and the source of tViewer is empty, \
+         the displayMode of tViewer && the zoom of tViewer && the pageCount of tViewer
+   snap "empty"
+
+   -- the two-page sample: exact checks
+   put $HXTPDF_ROOT & "/test/sample.pdf" into tSample
+   set the source of tViewer to tSample
+   check "source", the source of tViewer is tSample and the lastError of tViewer is empty, the lastError of tViewer
+   check "pageCount", the pageCount of tViewer is 2, the pageCount of tViewer
+   check "currentPage", the currentPage of tViewer is 1, the currentPage of tViewer
+   -- 500 wide less the scroll bar (10) and two margins (10): 470 pixels for 300 points
+   check "fit width scale", abs(the scale of tViewer - 470 / 300) < 0.001, the scale of tViewer
+   check "pageText", the pageText of tViewer contains "Hello PDF", line 1 of the pageText of tViewer
+   check "visiblePages", the visiblePages of tViewer is "1,2", the visiblePages of tViewer
+   check "visibleText", the visibleText of tViewer contains "Hello PDF" and the visibleText of tViewer contains "Second page", empty
+   check "documentText", the documentText of tViewer contains numToChar(12), the number of chars of the documentText of tViewer && "chars"
+   check "selectionText starts empty", the selectionText of tViewer is empty, the selectionText of tViewer
+   snap "sample"
+   -- the widget is at 10,10; the page starts 10 in from that; the red square is the first third
+   check "drawn: red square", cardPixel(60, 60) is "255,0,0", cardPixel(60, 60)
+   check "drawn: blue square", cardPixel(440, 60) is "0,0,255", cardPixel(440, 60)
+   check "drawn: backdrop", cardPixel(14, 300) is "96,98,104", cardPixel(14, 300)
+
+   set the searchText of tViewer to "hello"
+   check "searchResults", the searchResults of tViewer is "1,1", the searchResults of tViewer
+   set the searchText of tViewer to "e"
+   check "searchResults on two pages", the searchResults of tViewer is "1,1" & return & "2,2", the searchResults of tViewer
+   set the searchText of tViewer to empty
+
+   set the displayMode of tViewer to "single"
+   check "single: visiblePages", the visiblePages of tViewer is "1,1", the visiblePages of tViewer
+   set the currentPage of tViewer to 2
+   check "single: page 2", the currentPage of tViewer is 2 and the pageText of tViewer contains "Second page", the currentPage of tViewer
+   set the currentPage of tViewer to 99
+   check "page is limited to the document", the currentPage of tViewer is 2, the currentPage of tViewer
+   set the zoom of tViewer to "fitPage"
+   check "fit page", the zoom of tViewer is "fitPage" and the scale of tViewer > 1, the scale of tViewer
+   set the scale of tViewer to 2
+   check "scale sets custom zoom", the zoom of tViewer is "custom" and the scale of tViewer is 2, the zoom of tViewer && the scale of tViewer
+   set the scrollLeft of tViewer to 5000
+   -- 300 points at 2 plus two margins is 620 wide, in a view of 490
+   check "scrollLeft is limited", the scrollLeft of tViewer is 130, the scrollLeft of tViewer
+   snap "single-zoomed"
+
+   try
+      set the displayMode of tViewer to "sideways"
+      check "bad displayMode throws", false, "no error"
+   catch tError
+      check "bad displayMode throws", true, "ok"
+   end try
+
+   -- errors are shown, not thrown
+   set the source of tViewer to $HXTPDF_ROOT & "/README.md"
+   check "not a PDF", the lastError of tViewer contains "not a PDF" and the pageCount of tViewer is 0, the lastError of tViewer
+   snap "error"
+   set the source of tViewer to $HXTPDF_ROOT & "/missing.pdf"
+   check "missing file", the lastError of tViewer contains "not found", the lastError of tViewer
+
+   -- a relative source is taken from the stack's folder
+   set the filename of stack "hxtPDFViewerStack" to $HXTPDF_ROOT & "/test/viewer-test.hyperxtalk"
+   set the source of tViewer to "sample.pdf"
+   check "relative source", the pageCount of tViewer is 2, the lastError of tViewer
+
+   -- a longer document, if there is one
+   put $HXTPDF_FILE into tBig
+   if tBig is not tSample and there is a file tBig then
+      set the displayMode of tViewer to "continuous"
+      set the zoom of tViewer to "fitWidth"
+      set the source of tViewer to tBig
+      note "long document:" && the pageCount of tViewer && "pages"
+      check "long: opens", the pageCount of tViewer > 2, the lastError of tViewer
+      snap "long-top"
+      set the currentPage of tViewer to 5
+      check "long: currentPage", the currentPage of tViewer is 5, the currentPage of tViewer
+      check "long: scrollTop moved", the scrollTop of tViewer > 1000, the scrollTop of tViewer
+      set the searchText of tViewer to "android sdk"
+      put the searchResults of tViewer into tText
+      check "long: searchResults", line 1 of tText is "5,4", line 1 to 3 of tText
+      snap "long-page5-search"
+      set the scrollTop of tViewer to 1000000
+      check "long: scrolled to the end", the currentPage of tViewer is the pageCount of tViewer, the currentPage of tViewer
+      snap "long-end"
+   end if
+end runTest

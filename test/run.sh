@@ -1,7 +1,9 @@
 #!/bin/bash
 # Run the headless checks.  Exits non-zero if a check fails.
 #   ./test/run.sh [file.pdf]        library check: build/test/headless.log, page1.png
+#   ./test/run.sh viewer [file.pdf] the PDF Viewer widget: build/test/viewer.log, viewer-*.png
 #   ./test/run.sh demo [file.pdf]   demo stack off screen: build/test/demo.log, demo.png
+#   ./test/run.sh build_viewer_demo rebuild demo/PDFViewerDemo.hyperxtalk from its script file
 #   ./test/run.sh build_demo        rebuild demo/PDFDemo.hyperxtalk from its script file
 #
 # The engine is HXT_ENGINE, or the development engine of a HyperXTalk
@@ -11,12 +13,14 @@ HXT=${HXT:-$HOME/Developer/HyperXTalk}
 ENGINE=${HXT_ENGINE:-$HXT/_build/mac/Release/HyperXTalk.app/Contents/MacOS/HyperXTalk}
 SCRIPT=headless
 if [ "$1" = demo ]; then SCRIPT=demo_snapshot; shift; fi
+if [ "$1" = viewer ]; then SCRIPT=viewer; shift; rm -f build/test/viewer-*.png; fi
+if [ "$1" = build_viewer_demo ]; then SCRIPT=build_viewer_demo; shift; rm -f demo/PDFViewerDemo.hyperxtalk; fi
 if [ "$1" = build_demo ]; then SCRIPT=build_demo; shift; rm -f demo/PDFDemo.hyperxtalk; fi
 LOG=${SCRIPT/_snapshot/}
 # Under Git Bash on Windows the engine needs C:/... paths, which pwd -W gives.
 ROOT=$(pwd -W 2> /dev/null || pwd)
 DEFAULT_FILE="$ROOT/test/sample.pdf"
-if [ "$SCRIPT" = demo_snapshot ] && [ -f "$HXT/ide/Android Release Notes.pdf" ]; then
+if [ "$SCRIPT" != headless ] && [ -f "$HXT/ide/Android Release Notes.pdf" ]; then
   DEFAULT_FILE="$HXT/ide/Android Release Notes.pdf"
 fi
 export HXTPDF_ROOT="$ROOT"
