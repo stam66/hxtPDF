@@ -18,7 +18,7 @@ use com.livecode.foreign
 
 metadata title is "PDF Viewer"
 metadata author is "Stam Kapetanakis"
-metadata version is "0.3.1"
+metadata version is "0.3.4"
 metadata preferredSize is "420,540"
 metadata svgicon is "M6,2 L20,2 L26,8 L26,30 L6,30 Z M20,2 L20,8 L26,8 M10,14 L22,14 M10,18 L22,18 M10,22 L22,22 M10,26 L18,26"
 
@@ -1356,13 +1356,17 @@ end handler
 --------------------------------------------------------------------------------
 -- Mouse
 
+constant kWheelStep is 60
+
 public handler OnMouseScroll(in pDeltaX as Number, in pDeltaY as Number)
    if not ensureDocument() then
       return
    end if
    ensureLayout()
+   -- The engine gives only a direction, -1 or 1, for each wheel event,
+   -- however far the wheel or trackpad moved.
    variable tWanted as Number
-   put mScrollY + pDeltaY into tWanted
+   put mScrollY + pDeltaY * kWheelStep into tWanted
 
    -- one page at a time: scrolling past an end turns the page
    if mDisplayMode is "single" then
@@ -1383,7 +1387,7 @@ public handler OnMouseScroll(in pDeltaX as Number, in pDeltaY as Number)
          end if
       end if
    end if
-   scrollTo(mScrollX + pDeltaX, tWanted)
+   scrollTo(mScrollX + pDeltaX * kWheelStep, tWanted)
 end handler
 
 public handler OnMouseDown()
@@ -1551,13 +1555,21 @@ private handler keysScript() returns String
          "   put tObject into sStack\n" & \
          "end hxtPDFViewerActivate\n" & \
          "\n" & \
-         "private function canCopy\n" & \
+         "-- true when keys belong to the viewer\n" & \
+         "private function hasKeys pTarget\n" & \
          "   local tFocus\n" & \
          "   if sViewer is empty then return false\n" & \
          "   if not exists(sViewer) then return false\n" & \
          "   if the tool is not \qbrowse tool\q then return false\n" & \
-         "   -- the key belongs to whatever has the keyboard: a field keeps it, and\n" & \
-         "   -- so does another window\n" & \
+         "   -- a key message says where it was sent: a field keeps it, and so does\n" & \
+         "   -- another window\n" & \
+         "   if pTarget is not empty then\n" & \
+         "      if word 1 of pTarget is \qfield\q then\n" & \
+         "         return false\n" & \
+         "      end if\n" & \
+         "      return pTarget ends with sStack\n" & \
+         "   end if\n" & \
+         "   -- a menu pick does not: go by what has the keyboard\n" & \
          "   put the focusedObject into tFocus\n" & \
          "   if tFocus is empty then\n" & \
          "      if the mode of sStack is 1 and the long id of the topStack is not the long id of sStack then\n" & \
@@ -1571,19 +1583,107 @@ private handler keysScript() returns String
          "         return false\n" & \
          "      end if\n" & \
          "   end if\n" & \
+         "   return true\n" & \
+         "end hasKeys\n" & \
+         "\n" & \
+         "private function canCopy pTarget\n" & \
+         "   if not hasKeys(pTarget) then return false\n" & \
          "   return the selectionText of sViewer is not empty\n" & \
          "end canCopy\n" & \
          "\n" & \
+         "-- Scrolls down by pBy pixels (up when negative).  A single page that is\n" & \
+         "-- already at its edge gives way to the next or previous page.\n" & \
+         "private command scrollViewer pBy\n" & \
+         "   local tWas\n" & \
+         "   put the scrollTop of sViewer into tWas\n" & \
+         "   set the scrollTop of sViewer to tWas + pBy\n" & \
+         "   if the scrollTop of sViewer is tWas and the displayMode of sViewer is \qsingle\q then\n" & \
+         "      turnPage pBy\n" & \
+         "   end if\n" & \
+         "end scrollViewer\n" & \
+         "\n" & \
+         "private command turnPage pBy\n" & \
+         "   local tPage\n" & \
+         "   put the currentPage of sViewer into tPage\n" & \
+         "   if pBy > 0 and tPage < the pageCount of sViewer then\n" & \
+         "      set the currentPage of sViewer to tPage + 1\n" & \
+         "   else if pBy < 0 and tPage > 1 then\n" & \
+         "      set the currentPage of sViewer to tPage - 1\n" & \
+         "      if the displayMode of sViewer is \qsingle\q then\n" & \
+         "         set the scrollTop of sViewer to 1000000\n" & \
+         "      end if\n" & \
+         "   end if\n" & \
+         "end turnPage\n" & \
+         "\n" & \
+         "on arrowKey pWhich\n" & \
+         "   if not hasKeys(the long id of the target) then pass arrowKey\n" & \
+         "   switch pWhich\n" & \
+         "      case \qup\q\n" & \
+         "         scrollViewer -40\n" & \
+         "         break\n" & \
+         "      case \qdown\q\n" & \
+         "         scrollViewer 40\n" & \
+         "         break\n" & \
+         "      case \qleft\q\n" & \
+         "         if the displayMode of sViewer is \qsingle\q and the scrollLeft of sViewer is 0 then\n" & \
+         "            turnPage -1\n" & \
+         "         else\n" & \
+         "            set the scrollLeft of sViewer to the scrollLeft of sViewer - 40\n" & \
+         "         end if\n" & \
+         "         break\n" & \
+         "      case \qright\q\n" & \
+         "         local tWas\n" & \
+         "         put the scrollLeft of sViewer into tWas\n" & \
+         "         set the scrollLeft of sViewer to tWas + 40\n" & \
+         "         if the scrollLeft of sViewer is tWas and the displayMode of sViewer is \qsingle\q then\n" & \
+         "            turnPage 1\n" & \
+         "         end if\n" & \
+         "         break\n" & \
+         "   end switch\n" & \
+         "end arrowKey\n" & \
+         "\n" & \
+         "-- Page Up, Page Down, Home and End\n" & \
+         "on rawKeyDown pKey\n" & \
+         "   if pKey is not among the items of \q65365,65366,65360,65367\q then pass rawKeyDown\n" & \
+         "   if not hasKeys(the long id of the target) then pass rawKeyDown\n" & \
+         "   switch pKey\n" & \
+         "      case 65365\n" & \
+         "         scrollViewer 40 - the height of sViewer\n" & \
+         "         break\n" & \
+         "      case 65366\n" & \
+         "         scrollViewer the height of sViewer - 40\n" & \
+         "         break\n" & \
+         "      case 65360\n" & \
+         "         set the currentPage of sViewer to 1\n" & \
+         "         set the scrollTop of sViewer to 0\n" & \
+         "         break\n" & \
+         "      case 65367\n" & \
+         "         set the currentPage of sViewer to the pageCount of sViewer\n" & \
+         "         set the scrollTop of sViewer to 1000000\n" & \
+         "         break\n" & \
+         "   end switch\n" & \
+         "end rawKeyDown\n" & \
+         "\n" & \
          "on copyKey\n" & \
-         "   if canCopy() then\n" & \
+         "   if canCopy(the long id of the target) then\n" & \
          "      set the clipboardData[\qtext\q] to the selectionText of sViewer\n" & \
          "   else\n" & \
          "      pass copyKey\n" & \
          "   end if\n" & \
          "end copyKey\n" & \
          "\n" & \
+         "-- Command-C or Control-C arrives here first.  A Copy menu item that is\n" & \
+         "-- disabled because no field text is selected would otherwise take it.\n" & \
+         "on commandKeyDown pKey\n" & \
+         "   if pKey is \qc\q and canCopy(the long id of the target) then\n" & \
+         "      set the clipboardData[\qtext\q] to the selectionText of sViewer\n" & \
+         "   else\n" & \
+         "      pass commandKeyDown\n" & \
+         "   end if\n" & \
+         "end commandKeyDown\n" & \
+         "\n" & \
          "on revIDECopy\n" & \
-         "   if canCopy() then\n" & \
+         "   if canCopy(empty) then\n" & \
          "      set the clipboardData[\qtext\q] to the selectionText of sViewer\n" & \
          "   else\n" & \
          "      pass revIDECopy\n" & \

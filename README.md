@@ -23,10 +23,21 @@ It shows a PDF as one long scrolling document or a page at a time. The mouse
 wheel scrolls, dragging selects text, a double click selects a word, and a
 right click offers Copy, zoom and display choices.
 
-Command-C (Control-C on Windows and Linux) copies the selected text when the
-viewer was the last thing clicked and no field has the keyboard. A widget gets
-no key events, so the viewer does this with a small back script it installs
-(`revHXTPDFViewerKeys`) that handles the engine's `copyKey` message. An app
+Once the viewer has been clicked, and while no field has the keyboard, these
+keys act on it:
+
+| Key | |
+|---|---|
+| Command-C (Control-C on Windows and Linux) | copies the selected text |
+| Up, Down | scroll a little; in single-page display, on to the next or previous page at the end of a page |
+| Left, Right | scroll sideways when the page is wider than the view; otherwise, in single-page display, the previous or next page |
+| Page Up, Page Down | scroll by a screenful; in single-page display, turn the page when the whole page is in view |
+| Home, End | the first page, the end of the last |
+
+A widget gets no key events, so the viewer does this with a small back script
+it installs (`revHXTPDFViewerKeys`) that handles the engine's `copyKey`,
+`arrowKey` and `rawKeyDown` messages. A handler of yours for one of these that
+does not pass it takes the key from the viewer. An app
 whose Edit menu has its own Copy item with that shortcut receives the menu
 pick instead: have the item send `dispatch "copyKey" to this card` and
 fall back to `copy` when `it` is not `handled`.
