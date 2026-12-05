@@ -1,20 +1,29 @@
 script "hxtPDFHeadlessTest"
 -- Headless check of the PDF library.  Run with test/run.sh, which sets:
+--   HXTPDF_ROOT  the repository folder
 --   HXTPDF_PKG   the built extension folder
---   HXTPDF_FILE  a PDF to open
+--   HXTPDF_FILE  a PDF to open (test/sample.pdf unless another is given)
 --   HXTPDF_OUT   folder for the log and the rendered PNG
+-- Each check writes an "ok" or "FAIL" line to the log.  The exact checks
+-- are made on test/sample.pdf; another file only gets the general ones.
 
-local sLog
+local sLog, sFailures
 
 on startup
    put $HXTPDF_OUT & "/headless.log" into sLog
    put empty into url ("file:" & sLog)
+   put 0 into sFailures
    try
       runTest
    catch tError
       note "ERROR" && tError
+      add 1 to sFailures
    end try
+   note "RESULT:" && sFailures && "failed"
    note "END"
+   if sFailures > 0 then
+      quit 1
+   end if
    quit
 end startup
 
@@ -24,65 +33,118 @@ command note pText
    close file sLog
 end note
 
+command check pWhat, pPassed, pDetail
+   if pPassed is true then
+      note "ok  " && pWhat & ":" && pDetail
+   else
+      note "FAIL" && pWhat & ":" && pDetail
+      add 1 to sFailures
+   end if
+end check
+
+-- The folder of the code library for this machine, as the IDE chooses it.
+function codeFolder
+   if the platform is "MacOS" then return the processor & "-mac"
+   if the platform is "Win32" then return the processor & "-win32"
+   return the processor & "-" & toLower(the platform)
+end codeFolder
+
+-- The red, green and blue of a pixel of imageData, counting from 0,0.
+function pixelAt pData, pWidth, pX, pY
+   local tAt
+   put (pY * pWidth + pX) * 4 into tAt
+   return byteToNum(byte tAt + 2 of pData) & "," & byteToNum(byte tAt + 3 of pData) & "," & byteToNum(byte tAt + 4 of pData)
+end pixelAt
+
 command runTest
-   local tPkg, tDoc, tCount, tStart, tText, tRender, tPage
+   local tPkg, tDoc, tCount, tStart, tText, tRender, tSample, tFound, tData, tWidth
    put $HXTPDF_PKG into tPkg
-   set the revLibraryMapping["pdfium"] to tPkg & "/code/arm64-mac/pdfium"
+   note "platform:" && the platform && the processor & ", engine" && the version
+   check "PDFium for this platform", there is a folder (tPkg & "/code/" & codeFolder()), codeFolder()
+   set the revLibraryMapping["pdfium"] to tPkg & "/code/" & codeFolder() & "/pdfium"
    load extension from file (tPkg & "/module.lcm") with resource path tPkg
-   note "load:" && the result
+   check "load extension", the result is empty, the result
+
+   set the itemDelimiter to "/"
+   put item -1 of $HXTPDF_FILE is "sample.pdf" into tSample
+   set the itemDelimiter to comma
 
    put the milliseconds into tStart
    put pdfOpen($HXTPDF_FILE, "") into tDoc
-   note "open:" && tDoc && "in" && (the milliseconds - tStart) && "ms"
+   check "open", tDoc is an integer, "document" && tDoc && "in" && (the milliseconds - tStart) && "ms"
 
    put pdfPageCount(tDoc) into tCount
-   note "pages:" && tCount
-   note "size of page 1:" && pdfPageSize(tDoc, 1)
+   check "page count", tCount >= 1, tCount
+   if tSample then check "sample page count", tCount is 2, tCount
+   check "page size", the number of items of pdfPageSize(tDoc, 1) is 2, pdfPageSize(tDoc, 1)
+   if tSample then check "sample page size", pdfPageSize(tDoc, 1) is "300,200", pdfPageSize(tDoc, 1)
 
    put the milliseconds into tStart
    put pdfPageText(tDoc, 1) into tText
    note "text of page 1:" && the number of chars of tText && "chars in" && (the milliseconds - tStart) && "ms"
-   note "---" & return & char 1 to 400 of tText & return & "---"
+   if tSample then
+      check "sample text, page 1", tText contains "Hello PDF", line 1 of tText
+      check "sample text, page 2", pdfPageText(tDoc, 2) contains "Second page", line 1 of pdfPageText(tDoc, 2)
 
+      put pdfFindText(tDoc, 1, "hello pdf", false) into tFound
+      check "find, ignoring case", the number of lines of tFound is 1, tFound
+      -- the text is drawn at 20 points from the left, its baseline 50 from the bottom
+      check "find rectangle", item 2 of tFound > 15 and item 2 of tFound < 25 \
+            and item 3 of tFound > 120 and item 5 of tFound < 160 and item 4 of tFound > 100, tFound
+      check "find, matching case", pdfFindText(tDoc, 1, "hello pdf", true) is empty, pdfFindText(tDoc, 1, "hello pdf", true)
+      check "find, matching case, right case", the number of lines of pdfFindText(tDoc, 1, "Hello PDF", true) is 1, empty
+      check "find nothing", pdfFindText(tDoc, 1, "qzxv", false) is empty, empty
+   end if
+
+   put the milliseconds into tStart
+   put pdfRenderPage(tDoc, 1, 1) into tRender
+   put tRender["imageData"] into tData
+   put tRender["width"] into tWidth
+   note "render page 1:" && tWidth & "x" & tRender["height"] && "in" && (the milliseconds - tStart) && "ms"
+   check "render size", the number of bytes of tData is tWidth * tRender["height"] * 4, the number of bytes of tData && "bytes"
+   if tSample then
+      check "sample render size", tWidth is 300 and tRender["height"] is 200, tWidth & "x" & tRender["height"]
+      check "red square", pixelAt(tData, tWidth, 50, 50) is "255,0,0", pixelAt(tData, tWidth, 50, 50)
+      check "green square", pixelAt(tData, tWidth, 150, 50) is "0,255,0", pixelAt(tData, tWidth, 150, 50)
+      check "blue square", pixelAt(tData, tWidth, 250, 50) is "0,0,255", pixelAt(tData, tWidth, 250, 50)
+      check "white paper", pixelAt(tData, tWidth, 290, 190) is "255,255,255", pixelAt(tData, tWidth, 290, 190)
+   end if
+
+   put pdfRenderPage(tDoc, 1, 2) into tRender
    create invisible stack "hxtPDFTest"
    set the defaultStack to "hxtPDFTest"
-   repeat for each item tPage in "1," & tCount
-      put the milliseconds into tStart
-      put pdfRenderPage(tDoc, tPage, 2) into tRender
-      note "render page" && tPage & ":" && tRender["width"] & "x" & tRender["height"] & "," \
-            && the number of bytes of tRender["imageData"] && "bytes in" && (the milliseconds - tStart) && "ms"
-      create image ("page" & tPage)
-      set the width of it to tRender["width"]
-      set the height of it to tRender["height"]
-      set the imageData of it to tRender["imageData"]
-      export image ("page" & tPage) to file ($HXTPDF_OUT & "/page" & tPage & ".png") as PNG
-      note "export:" && the result
-   end repeat
-
-   put pdfFindText(tDoc, 1, "android", false) into tText
-   note "find 'android' on page 1:" && the number of lines of tText && "rectangles" & return & line 1 to 3 of tText
-   note "case sensitive 'android':" && the number of lines of pdfFindText(tDoc, 1, "android", true) && "rectangles"
-   note "find nonsense:" && "[" & pdfFindText(tDoc, 1, "qzxv", false) & "]"
+   create image "page1"
+   set the width of image "page1" to tRender["width"]
+   set the height of image "page1" to tRender["height"]
+   set the imageData of image "page1" to tRender["imageData"]
+   export image "page1" to file ($HXTPDF_OUT & "/page1.png") as PNG
+   check "export PNG", there is a file ($HXTPDF_OUT & "/page1.png"), the result
 
    -- errors
    try
       get pdfPageText(tDoc, tCount + 1)
-      note "bad page: no error (WRONG)"
+      check "page out of range throws", false, "no error"
    catch tError
-      note "bad page:" && tError
+      check "page out of range throws", tError contains "no page", line 2 of tError
    end try
    try
       get pdfOpen($HXTPDF_OUT & "/missing.pdf", "")
-      note "missing file: no error (WRONG)"
+      check "missing file throws", false, "no error"
    catch tError
-      note "missing file:" && tError
+      check "missing file throws", tError contains "could not open", "ok"
+   end try
+   try
+      get pdfOpen($HXTPDF_ROOT & "/README.md", "")
+      check "a file that is not a PDF throws", false, "no error"
+   catch tError
+      check "a file that is not a PDF throws", tError contains "not a PDF", "ok"
    end try
 
    pdfClose tDoc
    try
       get pdfPageCount(tDoc)
-      note "closed document: no error (WRONG)"
+      check "closed document throws", false, "no error"
    catch tError
-      note "closed document:" && tError
+      check "closed document throws", tError contains "no open document", "ok"
    end try
 end runTest

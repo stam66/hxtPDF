@@ -1,0 +1,99 @@
+name: test
+
+# Builds the extension with the released HyperXTalk's compiler and runs the
+# headless test in the released Windows and Linux engines.  (macOS is tested
+# by hand with ./test/run.sh; the runners have no HyperXTalk for it.)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  HXT_VERSION: 0.9.15
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache the HyperXTalk installer
+        id: installer
+        uses: actions/cache@v4
+        with:
+          path: hxt-setup.exe
+          key: hxt-win64-setup-${{ env.HXT_VERSION }}
+      - name: Download the HyperXTalk installer
+        if: steps.installer.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $url = "https://github.com/emily-elizabeth/HyperXTalk/releases/download/$env:HXT_VERSION/HyperXTalk-$env:HXT_VERSION-win64-setup.exe"
+          curl.exe -fL --retry 3 -o hxt-setup.exe $url
+      - name: Install HyperXTalk silently
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\hxt-setup.exe -PassThru -ArgumentList `
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/DIR=C:\HXT', "/LOG=$PWD\hxt-install.log"
+          $null = $p.Handle
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw 'installer timed out' }
+          if ($p.ExitCode -ne 0) { Get-Content hxt-install.log -Tail 40; throw 'installer failed' }
+      - name: Build
+        shell: bash
+        run: HXT_LCC=C:/HXT/lc-compile.exe HXT_LCI=C:/HXT/modules/lci ./build.sh
+      - name: Test
+        shell: bash
+        run: HXT_ENGINE=C:/HXT/HyperXTalk.exe ./test/run.sh
+      - name: Upload the extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: com.hyperxtalk.library.pdf
+          path: build/com.hyperxtalk.library.pdf
+          if-no-files-found: error
+      - name: Upload the test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-windows
+          path: build/test
+
+  linux:
+    name: Linux
+    # the AppImage has no lc-compile, so use the module the Windows job built
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the extension
+        uses: actions/download-artifact@v4
+        with:
+          name: com.hyperxtalk.library.pdf
+          path: build/com.hyperxtalk.library.pdf
+      - name: Cache the HyperXTalk AppImage
+        id: appimage
+        uses: actions/cache@v4
+        with:
+          path: hxt.AppImage
+          key: hxt-appimage-${{ env.HXT_VERSION }}
+      - name: Download the HyperXTalk AppImage
+        if: steps.appimage.outputs.cache-hit != 'true'
+        run: curl -fL --retry 3 -o hxt.AppImage "https://github.com/emily-elizabeth/HyperXTalk/releases/download/$HXT_VERSION/HyperXTalk-$HXT_VERSION-x86_64.AppImage"
+      - name: Unpack the engine
+        run: |
+          chmod +x hxt.AppImage
+          ./hxt.AppImage --appimage-extract > /dev/null
+          # the headless engine still needs the X11 client libraries and a font
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libx11-6 libxi6 libxext6 libxfixes3 libxinerama1 libxrender1 libxcb-render0 libxcb-shm0 fontconfig-config fonts-dejavu-core
+      - name: Test
+        run: |
+          export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib"
+          HXT_ENGINE="$PWD/squashfs-root/usr/bin/Runtime/Linux/x86-64/Standalone" ./test/run.sh
+      - name: Upload the test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-linux
+          path: build/test

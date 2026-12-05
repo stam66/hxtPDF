@@ -40,7 +40,7 @@ end arrowKey
 --------------------------------------------------------------------------------
 
 command demoLoadLibrary
-   local tPkg
+   local tPkg, tCode
    if "com.hyperxtalk.library.pdf" is among the lines of the loadedExtensions then exit demoLoadLibrary
    set the itemDelimiter to "/"
    put item 1 to -3 of the effective filename of me & "/build/com.hyperxtalk.library.pdf" into tPkg
@@ -48,7 +48,19 @@ command demoLoadLibrary
       answer "The PDF library has not been built. Run ./build.sh in" && item 1 to -3 of the effective filename of me
       exit to top
    end if
-   set the revLibraryMapping["pdfium"] to tPkg & "/code/arm64-mac/pdfium"
+   -- the folder for this machine, named as the IDE names it
+   if the platform is "MacOS" then
+      put the processor & "-mac" into tCode
+   else if the platform is "Win32" then
+      put the processor & "-win32" into tCode
+   else
+      put the processor & "-" & toLower(the platform) into tCode
+   end if
+   if there is no folder (tPkg & "/code/" & tCode) then
+      answer "The PDF library has no PDFium build for this machine (" & tCode & ")."
+      exit to top
+   end if
+   set the revLibraryMapping["pdfium"] to tPkg & "/code/" & tCode & "/pdfium"
    load extension from file (tPkg & "/module.lcm") with resource path tPkg
    if the result is not empty then
       answer "Could not load the PDF library:" && the result
