@@ -1,0 +1,190 @@
+-- Stack script of demo/PDFDemo.hyperxtalk (the stack is built from this file
+-- by test/build_demo.hyperxtalkscript; edit here and run ./build.sh demo).
+-- Shows a page of a PDF beside its text, using the PDF library in ../build.
+
+constant kMargin = 12
+constant kBarHeight = 44
+
+local sDoc, sPage, sCount, sFind
+
+on preOpenStack
+   demoLoadLibrary
+   set the loc of me to the screenLoc
+   demoLayout
+end preOpenStack
+
+on closeStack
+   demoCloseFile
+end closeStack
+
+on resizeStack
+   demoLayout
+   if sDoc is not empty then demoShowPage sPage
+end resizeStack
+
+on arrowKey pKey
+   if sDoc is empty then pass arrowKey
+   -- the arrows move the caret while typing in the search box
+   if the focusedObject is not empty then
+      if word 1 of the focusedObject is "field" then pass arrowKey
+   end if
+   if pKey is "left" then
+      demoPreviousPage
+   else if pKey is "right" then
+      demoNextPage
+   else
+      pass arrowKey
+   end if
+end arrowKey
+
+--------------------------------------------------------------------------------
+
+command demoLoadLibrary
+   local tPkg
+   if "com.hyperxtalk.library.pdf" is among the lines of the loadedExtensions then exit demoLoadLibrary
+   set the itemDelimiter to "/"
+   put item 1 to -3 of the effective filename of me & "/build/com.hyperxtalk.library.pdf" into tPkg
+   if there is no file (tPkg & "/module.lcm") then
+      answer "The PDF library has not been built. Run ./build.sh in" && item 1 to -3 of the effective filename of me
+      exit to top
+   end if
+   set the revLibraryMapping["pdfium"] to tPkg & "/code/arm64-mac/pdfium"
+   load extension from file (tPkg & "/module.lcm") with resource path tPkg
+   if the result is not empty then
+      answer "Could not load the PDF library:" && the result
+      exit to top
+   end if
+end demoLoadLibrary
+
+command demoLayout
+   local tW, tH, tSplit
+   put the width of me into tW
+   put the height of me into tH
+   put round(tW * 0.58) into tSplit
+   set the rect of button "open" of me to kMargin, 10, kMargin + 90, 34
+   set the rect of button "prev" of me to kMargin + 102, 10, kMargin + 142, 34
+   set the rect of button "next" of me to kMargin + 146, 10, kMargin + 186, 34
+   set the rect of field "pageInfo" of me to kMargin + 198, 12, tW - kMargin - 270, 34
+   set the rect of field "search" of me to tW - kMargin - 260, 10, tW - kMargin - 68, 34
+   set the rect of button "find" of me to tW - kMargin - 60, 10, tW - kMargin, 34
+   set the rect of group "pageView" of me to kMargin, kBarHeight, tSplit, tH - kMargin
+   set the rect of field "pageText" of me to tSplit + kMargin, kBarHeight, tW - kMargin, tH - kMargin
+end demoLayout
+
+command demoChooseFile
+   answer file "Choose a PDF file" with type "PDF|pdf|PDF "
+   if it is not empty then demoOpenFile it
+end demoChooseFile
+
+command demoOpenFile pFile
+   local tDoc
+   demoLoadLibrary
+   try
+      put pdfOpen(pFile, "") into tDoc
+   catch tError
+      answer "That file could not be opened as a PDF." & return & line 2 of tError
+      exit demoOpenFile
+   end try
+   demoCloseFile
+   put tDoc into sDoc
+   put empty into sFind
+   put pdfPageCount(sDoc) into sCount
+   set the itemDelimiter to "/"
+   set the title of me to item -1 of pFile
+   demoShowPage 1
+end demoOpenFile
+
+command demoCloseFile
+   if sDoc is not empty then pdfClose sDoc
+   put empty into sDoc
+end demoCloseFile
+
+command demoPreviousPage
+   demoShowPage sPage - 1
+end demoPreviousPage
+
+command demoNextPage
+   demoShowPage sPage + 1
+end demoNextPage
+
+-- Find the text in the search box: on this page first, then on the
+-- following pages.  Find again with the same text moves to the next page
+-- that has it.
+command demoFind
+   local tText, tFirst, tOffset, tPage
+   if sDoc is empty then exit demoFind
+   put line 1 of field "search" of me into tText
+   if tText is empty then
+      put empty into sFind
+      demoShowPage sPage
+      exit demoFind
+   end if
+   put 0 into tFirst
+   if tText is sFind then put 1 into tFirst
+   put tText into sFind
+   repeat with tOffset = tFirst to sCount - 1 + tFirst
+      put (sPage - 1 + tOffset) mod sCount + 1 into tPage
+      if pdfFindText(sDoc, tPage, sFind, false) is not empty then
+         demoShowPage tPage
+         exit demoFind
+      end if
+   end repeat
+   demoShowPage sPage
+   beep
+end demoFind
+
+command demoShowPage pPage
+   local tSize, tViewWidth, tScale, tRender, tStart, tTime, tHits, tHit, tMatches, tLeft, tTop
+   if sDoc is empty then exit demoShowPage
+   put max(1, min(sCount, pPage)) into sPage
+   set the defaultStack to the short name of me
+
+   -- Fit the page to the width of the view; render at twice that for
+   -- high-resolution screens and let the image scale it down.
+   put pdfPageSize(sDoc, sPage) into tSize
+   put the width of group "pageView" - 20 - 2 * kMargin into tViewWidth
+   put tViewWidth / item 1 of tSize into tScale
+   put the milliseconds into tStart
+   put pdfRenderPage(sDoc, sPage, tScale * 2) into tRender
+   put the milliseconds - tStart into tTime
+
+   lock screen
+   lock messages
+   repeat while the number of controls of group "pageView" > 0
+      delete control 1 of group "pageView"
+   end repeat
+   create image "page" in group "pageView"
+   set the width of image "page" to tRender["width"]
+   set the height of image "page" to tRender["height"]
+   set the imageData of image "page" to tRender["imageData"]
+   set the lockLoc of image "page" to true
+   set the resizeQuality of image "page" to "best"
+   set the width of image "page" to tRender["width"] div 2
+   set the height of image "page" to tRender["height"] div 2
+   set the topLeft of image "page" to the left of group "pageView" + kMargin, the top of group "pageView" + kMargin
+   -- a translucent rectangle over each match
+   put 0 into tMatches
+   if sFind is not empty then
+      put pdfFindText(sDoc, sPage, sFind, false) into tHits
+      put the left of image "page" into tLeft
+      put the top of image "page" into tTop
+      repeat for each line tHit in tHits
+         put item 1 of tHit into tMatches
+         create graphic "match" in group "pageView"
+         set the style of it to "rectangle"
+         set the opaque of it to true
+         set the lineSize of it to 0
+         set the backgroundColor of it to "255,210,0"
+         set the blendLevel of it to 60
+         set the rect of it to tLeft + round(item 2 of tHit * tScale) - 1, tTop + round(item 3 of tHit * tScale) - 1, \
+               tLeft + round(item 4 of tHit * tScale) + 1, tTop + round(item 5 of tHit * tScale) + 1
+      end repeat
+   end if
+   set the vScroll of group "pageView" to 0
+   put pdfPageText(sDoc, sPage) into field "pageText"
+   set the vScroll of field "pageText" to 0
+   put "Page" && sPage && "of" && sCount & "   (" & item 1 of tSize & " x " & item 2 of tSize && "pt, rendered in" && tTime && "ms)" into field "pageInfo"
+   if sFind is not empty then put "   " & tMatches && "found" after field "pageInfo"
+   unlock messages
+   unlock screen
+end demoShowPage

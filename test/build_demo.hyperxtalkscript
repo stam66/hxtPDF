@@ -1,0 +1,89 @@
+script "hxtPDFBuildDemo"
+-- Builds demo/PDFDemo.hyperxtalk from demo/PDFDemo-stackscript.txt.
+-- Run with ./build.sh demo (or test/run.sh build_demo).
+
+local sLog
+
+on startup
+   put $HXTPDF_OUT & "/build_demo.log" into sLog
+   put empty into url ("file:" & sLog)
+   try
+      buildDemo
+   catch tError
+      note "ERROR" && tError
+   end try
+   note "END"
+   quit
+end startup
+
+command note pText
+   open file sLog for append
+   write pText & return to file sLog
+   close file sLog
+end note
+
+command setScript pObject, pScript
+   set the script of pObject to pScript
+   if the result is not empty then note "COMPILE ERROR in" && pObject & ":" && the result
+end setScript
+
+command buildDemo
+   local tFile, tScript
+   put $HXTPDF_ROOT & "/demo/PDFDemo.hyperxtalk" into tFile
+   put url ("binfile:" & $HXTPDF_ROOT & "/demo/PDFDemo-stackscript.txt") into tScript
+   put textDecode(tScript, "utf8") into tScript
+
+   lock messages
+   create invisible stack "PDFDemo"
+   set the defaultStack to "PDFDemo"
+   set the title of stack "PDFDemo" to "PDF library demo"
+   set the width of stack "PDFDemo" to 1100
+   set the height of stack "PDFDemo" to 780
+   set the minWidth of stack "PDFDemo" to 700
+   set the minHeight of stack "PDFDemo" to 400
+   set the resizable of stack "PDFDemo" to true
+
+   create button "open"
+   set the label of it to "Open" & numToCodepoint(0x2026)
+   setScript the long id of button "open", "on mouseUp" & return & "   demoChooseFile" & return & "end mouseUp"
+   create button "prev"
+   set the label of it to numToCodepoint(0x25C0)
+   setScript the long id of button "prev", "on mouseUp" & return & "   demoPreviousPage" & return & "end mouseUp"
+   create button "next"
+   set the label of it to numToCodepoint(0x25B6)
+   setScript the long id of button "next", "on mouseUp" & return & "   demoNextPage" & return & "end mouseUp"
+
+   create field "pageInfo"
+   set the lockText of it to true
+   set the traversalOn of it to false
+   set the opaque of it to false
+   set the showBorder of it to false
+   set the text of it to "No document"
+   create field "search"
+   set the dontWrap of it to true
+   set the tooltip of it to "Text to find; press Return"
+   setScript the long id of field "search", "on returnInField" & return & "   demoFind" & return & "end returnInField" \
+         & return & "on enterInField" & return & "   demoFind" & return & "end enterInField"
+   create button "find"
+   set the label of it to "Find"
+   setScript the long id of button "find", "on mouseUp" & return & "   demoFind" & return & "end mouseUp"
+   create group "pageView"
+   set the lockLoc of it to true
+   set the vScrollbar of it to true
+   set the showBorder of it to true
+   set the margins of it to 0
+   create field "pageText"
+   set the lockText of it to true
+   set the vScrollbar of it to true
+   set the dontWrap of it to false
+
+   setScript the long id of stack "PDFDemo", tScript
+   note "handlers:" && the number of lines of the revAvailableHandlers of stack "PDFDemo"
+   unlock messages
+   dispatch "demoLayout" to stack "PDFDemo"
+   note "layout:" && it
+
+   set the visible of stack "PDFDemo" to true
+   save stack "PDFDemo" as tFile
+   note "saved:" && the result
+end buildDemo

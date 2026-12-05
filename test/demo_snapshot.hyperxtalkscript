@@ -1,0 +1,42 @@
+script "hxtPDFDemoSnapshot"
+-- Opens the demo stack off screen, drives it through its buttons and
+-- writes a snapshot.  Run with test/run.sh demo.
+
+local sLog
+
+on startup
+   put $HXTPDF_OUT & "/demo.log" into sLog
+   put empty into url ("file:" & sLog)
+   try
+      go invisible stack ($HXTPDF_ROOT & "/demo/PDFDemo.hyperxtalk")
+      note "opened:" && the result
+      note "library loaded by preOpenStack:" && ("com.hyperxtalk.library.pdf" is among the lines of the loadedExtensions)
+      note "open button script:" && the number of lines of the script of button "open" of stack "PDFDemo" && "lines"
+      dispatch "demoOpenFile" to stack "PDFDemo" with $HXTPDF_FILE
+      note "after open:" && field "pageInfo" of stack "PDFDemo"
+      repeat 3 times
+         dispatch "mouseUp" to button "next" of stack "PDFDemo" with 1
+      end repeat
+      note "after 3 x next:" && field "pageInfo" of stack "PDFDemo"
+      dispatch "mouseUp" to button "prev" of stack "PDFDemo" with 1
+      note "after prev:" && field "pageInfo" of stack "PDFDemo"
+      put "android sdk" into field "search" of stack "PDFDemo"
+      dispatch "mouseUp" to button "find" of stack "PDFDemo" with 1
+      note "after find:" && field "pageInfo" of stack "PDFDemo"
+      dispatch "mouseUp" to button "find" of stack "PDFDemo" with 1
+      note "after find again:" && field "pageInfo" of stack "PDFDemo"
+      note "match graphics:" && the number of graphics of group "pageView" of stack "PDFDemo"
+      export snapshot from card 1 of stack "PDFDemo" to file ($HXTPDF_OUT & "/demo.png") as PNG
+      note "snapshot:" && the result
+   catch tError
+      note "ERROR" && tError
+   end try
+   note "END"
+   quit
+end startup
+
+command note pText
+   open file sLog for append
+   write pText & return to file sLog
+   close file sLog
+end note
