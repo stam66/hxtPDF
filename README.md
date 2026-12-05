@@ -33,10 +33,11 @@ keys act on it:
 | Left, Right | scroll sideways when the page is wider than the view; otherwise, in single-page display, the previous or next page |
 | Page Up, Page Down | scroll by a screenful; in single-page display, turn the page when the whole page is in view |
 | Home, End | the first page, the end of the last |
+| Command with + (or =), -, 0 (Control on Windows and Linux) | larger, smaller, back to fit width |
 
 A widget gets no key events, so the viewer does this with a small back script
 it installs (`revHXTPDFViewerKeys`) that handles the engine's `copyKey`,
-`arrowKey` and `rawKeyDown` messages. A handler of yours for one of these that
+`commandKeyDown`, `arrowKey` and `rawKeyDown` messages. A handler of yours for one of these that
 does not pass it takes the key from the viewer. An app
 whose Edit menu has its own Copy item with that shortcut receives the menu
 pick instead: have the item send `dispatch "copyKey" to this card` and

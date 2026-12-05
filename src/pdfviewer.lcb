@@ -18,7 +18,7 @@ use com.livecode.foreign
 
 metadata title is "PDF Viewer"
 metadata author is "Stam Kapetanakis"
-metadata version is "0.3.4"
+metadata version is "0.3.5"
 metadata preferredSize is "420,540"
 metadata svgicon is "M6,2 L20,2 L26,8 L26,30 L6,30 Z M20,2 L20,8 L26,8 M10,14 L22,14 M10,18 L22,18 M10,22 L22,22 M10,26 L18,26"
 
@@ -156,7 +156,6 @@ metadata scale.label is "Scale"
 metadata scale.step is "0.1"
 metadata scale.min is "0.1"
 metadata scale.max is "8"
-metadata scale.default is "1"
 
 /**
 Syntax: set the currentPage of <widget> to <number>
@@ -706,6 +705,11 @@ end handler
 private handler setSource(in pSource as String)
    closeDocument()
    put pSource into mSource
+   -- a new document starts fitted to the control; a scale chosen for the
+   -- last one would clip or shrink this one
+   if mZoom is "custom" then
+      put "fitWidth" into mZoom
+   end if
    put "" into mError
    put false into mTriedOpen
    put 1 into mPage
@@ -763,6 +767,14 @@ private handler getScale() returns Number
 end handler
 
 private handler setScale(in pScale as Number)
+   -- Setting the scale it already has changes nothing: the inspector writes
+   -- back the value it shows, and that must not end fit width or fit page.
+   if mDocument is not nothing and mZoom is not "custom" then
+      ensureLayout()
+      if pScale - mScaleInUse < 0.005 and mScaleInUse - pScale < 0.005 then
+         return
+      end if
+   end if
    put the maximum of 0.05 and (the minimum of pScale and 16) into mCustomScale
    put "custom" into mZoom
    applyZoom()
@@ -1675,11 +1687,27 @@ private handler keysScript() returns String
          "-- Command-C or Control-C arrives here first.  A Copy menu item that is\n" & \
          "-- disabled because no field text is selected would otherwise take it.\n" & \
          "on commandKeyDown pKey\n" & \
-         "   if pKey is \qc\q and canCopy(the long id of the target) then\n" & \
+         "   if pKey is \qc\q then\n" & \
+         "      if not canCopy(the long id of the target) then pass commandKeyDown\n" & \
          "      set the clipboardData[\qtext\q] to the selectionText of sViewer\n" & \
-         "   else\n" & \
-         "      pass commandKeyDown\n" & \
+         "      exit commandKeyDown\n" & \
          "   end if\n" & \
+         "   -- Command or Control with + (or =), - and 0: larger, smaller, fit width\n" & \
+         "   if pKey is not among the items of \q=,+,-,0\q then pass commandKeyDown\n" & \
+         "   if not hasKeys(the long id of the target) then pass commandKeyDown\n" & \
+         "   if the pageCount of sViewer is 0 then pass commandKeyDown\n" & \
+         "   switch pKey\n" & \
+         "      case \q=\q\n" & \
+         "      case \q+\q\n" & \
+         "         set the scale of sViewer to the scale of sViewer * 1.25\n" & \
+         "         break\n" & \
+         "      case \q-\q\n" & \
+         "         set the scale of sViewer to the scale of sViewer / 1.25\n" & \
+         "         break\n" & \
+         "      case \q0\q\n" & \
+         "         set the zoom of sViewer to \qfitWidth\q\n" & \
+         "         break\n" & \
+         "   end switch\n" & \
          "end commandKeyDown\n" & \
          "\n" & \
          "on revIDECopy\n" & \

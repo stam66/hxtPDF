@@ -112,6 +112,14 @@ command runTest
    check "fit page", the zoom of tViewer is "fitPage" and the scale of tViewer > 1, the scale of tViewer
    set the scale of tViewer to 2
    check "scale sets custom zoom", the zoom of tViewer is "custom" and the scale of tViewer is 2, the zoom of tViewer && the scale of tViewer
+   -- a new source goes back to fit width, and writing back the scale it has keeps it
+   set the source of tViewer to tSample
+   check "new source fits the width", the zoom of tViewer is "fitWidth", the zoom of tViewer && the scale of tViewer
+   set the scale of tViewer to the scale of tViewer
+   check "same scale keeps the zoom", the zoom of tViewer is "fitWidth", the zoom of tViewer
+   set the displayMode of tViewer to "single"
+   set the currentPage of tViewer to 2
+   set the scale of tViewer to 2
    set the scrollLeft of tViewer to 5000
    -- 300 points at 2 plus two margins is 620 wide, in a view of 490
    check "scrollLeft is limited", the scrollLeft of tViewer is 130, the scrollLeft of tViewer
