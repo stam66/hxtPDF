@@ -54,3 +54,8 @@ stack is rebuilt from that file.
 release `chromium/8193` (PDFium 160.0.8193.0), sha256
 `c300f2e27aa33b08d68ca0170491a0d99197eea932f63b817d57745d0ab22ca0`.
 Its licences are in that folder.
+
+## Licence
+
+MIT, see `LICENSE`. PDFium and the libraries it bundles have their own
+licences, in `third_party/pdfium-mac-arm64`.
