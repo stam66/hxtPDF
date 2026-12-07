@@ -56,9 +56,10 @@ command demoLayout
    set the rect of button "open" of me to kMargin, 10, kMargin + 80, 34
    set the rect of button "display" of me to kMargin + 90, 10, kMargin + 220, 34
    set the rect of button "zoom" of me to kMargin + 230, 10, kMargin + 350, 34
-   set the rect of field "info" of me to kMargin + 362, 13, tW - kMargin - 230, 34
-   set the rect of field "search" of me to tW - kMargin - 220, 10, tW - kMargin - 68, 34
-   set the rect of button "find" of me to tW - kMargin - 60, 10, tW - kMargin, 34
+   set the rect of field "info" of me to kMargin + 362, 13, tW - kMargin - 232, 34
+   set the rect of field "search" of me to tW - kMargin - 222, 10, tW - kMargin - 72, 34
+   set the rect of button "previous" of me to tW - kMargin - 64, 10, tW - kMargin - 34, 34
+   set the rect of button "next" of me to tW - kMargin - 30, 10, tW - kMargin, 34
    set the rect of widget "viewer" of me to kMargin, 44, tW - kMargin, tH - kMargin
 end demoLayout
 
@@ -74,33 +75,39 @@ command demoChooseFile
 end demoChooseFile
 
 command demoUpdateInfo
-   local tInfo, tChars
+   local tInfo, tChars, tMatches
    if the pageCount of widget "viewer" of me is 0 then
       put "No document" into tInfo
    else
       put "Page" && the currentPage of widget "viewer" of me && "of" && the pageCount of widget "viewer" of me into tInfo
       put the number of chars of the selectionText of widget "viewer" of me into tChars
       if tChars > 0 then put "   " & tChars && "characters selected" after tInfo
+      put the matchCount of widget "viewer" of me into tMatches
+      if the currentMatch of widget "viewer" of me > 0 then
+         put "   Match" && the currentMatch of widget "viewer" of me && "of" && tMatches after tInfo
+      else if tMatches > 0 then
+         put "   " & tMatches && "matches" after tInfo
+      end if
    end if
    put tInfo into field "info" of me
 end demoUpdateInfo
 
--- Highlight the text in the search box and go to the next page that has it.
-command demoFind
-   local tResults, tLine, tPage
-   set the searchText of widget "viewer" of me to line 1 of field "search" of me
-   put the searchResults of widget "viewer" of me into tResults
-   if tResults is empty then
-      if field "search" of me is not empty then beep
-      exit demoFind
+-- Highlight the text in the search box and pick out the next match, or
+-- with pStep -1 the previous one.  The viewer goes round at the ends.
+command demoFind pStep
+   local tText
+   if pStep is empty then put 1 into pStep
+   put line 1 of field "search" of me into tText
+   if the searchText of widget "viewer" of me is not tText then
+      -- a new search starts before the first match (or after the last)
+      set the searchText of widget "viewer" of me to tText
    end if
-   put the currentPage of widget "viewer" of me into tPage
-   repeat for each line tLine in tResults
-      if item 1 of tLine > tPage then
-         set the currentPage of widget "viewer" of me to item 1 of tLine
-         exit demoFind
+   if the matchCount of widget "viewer" of me is 0 then
+      if tText is not empty then
+         beep
       end if
-   end repeat
-   -- past the last one: start again from the first
-   set the currentPage of widget "viewer" of me to item 1 of line 1 of tResults
+   else
+      set the currentMatch of widget "viewer" of me to the currentMatch of widget "viewer" of me + pStep
+   end if
+   demoUpdateInfo
 end demoFind
