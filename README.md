@@ -21,7 +21,8 @@ then appears in the Tools palette and its properties in the inspector.
 
 It shows a PDF as one long scrolling document or a page at a time. The mouse
 wheel scrolls, dragging selects text, a double click selects a word, and a
-right click offers Copy, zoom and display choices.
+click on a link follows it. A right click offers Copy, the next and previous
+search match, zoom and display choices, Save a Copy and Open in PDF App.
 
 Once the viewer has been clicked, and while no field has the keyboard, these
 keys act on it:
@@ -54,17 +55,24 @@ fall back to `copy` when `it` is not `handled`.
 | `pageCount` | read only |
 | `searchText` | text to highlight wherever it occurs |
 | `searchResults` | read only: a line `page,count` for each page with a match |
+| `matchCount` | read only: how many matches there are in the document |
+| `currentMatch` | the match picked out and scrolled into view; add or subtract 1 to step through them, round the ends |
 | `pageText` | read only: text of the current page |
 | `visibleText` | read only: text of the pages in view |
 | `documentText` | read only: text of every page, separated by form feeds |
 | `selectionText` | read only: the text the user selected |
 | `visiblePages` | read only: `first,last` |
 | `scrollTop`, `scrollLeft` | scroll position in pixels |
+| `pageLinks` | read only: where the links on the current page go, a page number or a URL on each line |
+| `openLinks` | whether a click on a web or mail link opens it (default true) |
+| `fileMenu` | whether the right-click menu has Save a Copy and Open in PDF App (default true) |
+| `sourcePath` | read only: the full path of the file |
 | `backdropColor` | the colour around the pages |
 | `password` | for a protected file; not saved |
 | `lastError` | read only: why the source could not be opened |
 
-Messages: `pageChanged pPage` and `selectionChanged`.
+Messages: `pageChanged pPage`, `selectionChanged` and `linkClicked pTarget`
+(a page number or a URL).
 
 ```
 set the source of widget "PDF Viewer" to tPath
@@ -73,9 +81,32 @@ set the currentPage of widget "PDF Viewer" to 3
 put the pageText of widget "PDF Viewer" into field "Text"
 ```
 
-Not there yet: keyboard control (a widget's code is not told about key
-presses in this engine, so page keys and Cmd-C need the stack's own script),
-clickable links, form filling and printing.
+Search, with buttons of your own:
+
+```
+set the searchText of widget "PDF Viewer" to field "Find"
+put the matchCount of widget "PDF Viewer" into field "Count"
+-- Next
+set the currentMatch of widget "PDF Viewer" to the currentMatch of widget "PDF Viewer" + 1
+```
+
+A link to another page goes there. A link to a web address (`http`,
+`https`) or a mail address opens in the browser or mail application unless
+`openLinks` is false; other kinds of link are only reported with
+`linkClicked`. Web addresses that are plain text in the page, not made into
+links by whoever wrote the PDF, are not links here either.
+
+The viewer does not print. Save a Copy writes the PDF file itself wherever
+the user chooses, and Open in PDF App hands it to the system's PDF
+application, which can print it. From script:
+
+```
+launch document the sourcePath of widget "PDF Viewer"
+put URL ("binfile:" & the sourcePath of widget "PDF Viewer") into URL ("binfile:" & tCopy)
+```
+
+Not there: printing from the viewer, form filling, annotations, an outline
+or thumbnails.
 
 ## PDF library
 

@@ -100,7 +100,35 @@ command runTest
    check "searchResults", the searchResults of tViewer is "1,1", the searchResults of tViewer
    set the searchText of tViewer to "e"
    check "searchResults on two pages", the searchResults of tViewer is "1,1" & return & "2,2", the searchResults of tViewer
+   -- stepping through the three occurrences, round the ends
+   check "matchCount", the matchCount of tViewer is 3, the matchCount of tViewer
+   check "currentMatch starts at 0", the currentMatch of tViewer is 0, the currentMatch of tViewer
+   set the displayMode of tViewer to "single"
+   set the currentMatch of tViewer to 1
+   check "first match is on page 1", the currentMatch of tViewer is 1 and the currentPage of tViewer is 1, the currentMatch of tViewer && the currentPage of tViewer
+   set the currentMatch of tViewer to the currentMatch of tViewer + 1
+   check "second match is on page 2", the currentMatch of tViewer is 2 and the currentPage of tViewer is 2, the currentMatch of tViewer && the currentPage of tViewer
+   snap "match"
+   set the currentMatch of tViewer to 4
+   check "past the last match is the first", the currentMatch of tViewer is 1 and the currentPage of tViewer is 1, the currentMatch of tViewer && the currentPage of tViewer
+   set the currentMatch of tViewer to the currentMatch of tViewer - 1
+   check "before the first match is the last", the currentMatch of tViewer is 3 and the currentPage of tViewer is 2, the currentMatch of tViewer && the currentPage of tViewer
+   set the searchText of tViewer to "zebra"
+   set the currentMatch of tViewer to 1
+   check "no match", the matchCount of tViewer is 0 and the currentMatch of tViewer is 0, the matchCount of tViewer && the currentMatch of tViewer
    set the searchText of tViewer to empty
+   set the displayMode of tViewer to "continuous"
+
+   -- links: the red square goes to page 2, the blue one to a web address
+   set the currentPage of tViewer to 1
+   check "pageLinks", the pageLinks of tViewer is "2" & return & "https://example.com/", the pageLinks of tViewer
+   set the currentPage of tViewer to 2
+   set the displayMode of tViewer to "single"
+   check "pageLinks on a page with none", the pageLinks of tViewer is empty, the pageLinks of tViewer
+   set the displayMode of tViewer to "continuous"
+   set the currentPage of tViewer to 1
+   check "openLinks and fileMenu default to true", the openLinks of tViewer and the fileMenu of tViewer, the openLinks of tViewer && the fileMenu of tViewer
+   check "sourcePath", the sourcePath of tViewer is tSample, the sourcePath of tViewer
 
    set the displayMode of tViewer to "single"
    check "single: visiblePages", the visiblePages of tViewer is "1,1", the visiblePages of tViewer
@@ -143,6 +171,7 @@ command runTest
    set the filename of stack "hxtPDFViewerStack" to $HXTPDF_ROOT & "/test/viewer-test.hyperxtalk"
    set the source of tViewer to "sample.pdf"
    check "relative source", the pageCount of tViewer is 2, the lastError of tViewer
+   check "sourcePath of a relative source", the sourcePath of tViewer is tSample, the sourcePath of tViewer
 
    -- a longer document, if there is one
    put $HXTPDF_FILE into tBig

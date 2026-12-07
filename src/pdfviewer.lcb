@@ -18,7 +18,7 @@ use com.livecode.foreign
 
 metadata title is "PDF Viewer"
 metadata author is "Stam Kapetanakis"
-metadata version is "0.3.6"
+metadata version is "0.4.0"
 metadata preferredSize is "420,540"
 metadata svgicon is "M6,2 L20,2 L26,8 L26,30 L6,30 Z M20,2 L20,8 L26,8 M10,14 L22,14 M10,18 L22,18 M10,22 L22,22 M10,26 L18,26"
 
@@ -85,6 +85,23 @@ private foreign handler FPDFText_GetSchCount(in pSearch as Pointer) returns CInt
 private foreign handler FPDFText_FindClose(in pSearch as Pointer) returns nothing \
    binds to "c:pdfium>FPDFText_FindClose"
 
+private foreign handler FPDFLink_GetLinkAtPoint(in pPage as Pointer, in pX as CDouble, in pY as CDouble) returns optional Pointer \
+   binds to "c:pdfium>FPDFLink_GetLinkAtPoint"
+private foreign handler FPDFLink_Enumerate(in pPage as Pointer, inout xStart as CInt, out rLink as optional Pointer) returns CInt \
+   binds to "c:pdfium>FPDFLink_Enumerate"
+private foreign handler FPDFLink_GetDest(in pDocument as Pointer, in pLink as Pointer) returns optional Pointer \
+   binds to "c:pdfium>FPDFLink_GetDest"
+private foreign handler FPDFLink_GetAction(in pLink as Pointer) returns optional Pointer \
+   binds to "c:pdfium>FPDFLink_GetAction"
+private foreign handler FPDFAction_GetType(in pAction as Pointer) returns CULong \
+   binds to "c:pdfium>FPDFAction_GetType"
+private foreign handler FPDFAction_GetDest(in pDocument as Pointer, in pAction as Pointer) returns optional Pointer \
+   binds to "c:pdfium>FPDFAction_GetDest"
+private foreign handler FPDFAction_GetURIPath(in pDocument as Pointer, in pAction as Pointer, in pBuffer as Pointer, in pLength as CULong) returns CULong \
+   binds to "c:pdfium>FPDFAction_GetURIPath"
+private foreign handler FPDFDest_GetDestPageIndex(in pDocument as Pointer, in pDest as Pointer) returns CInt \
+   binds to "c:pdfium>FPDFDest_GetDestPageIndex"
+
 -- engine functions; an empty library name binds to the engine itself
 private foreign handler MCMemoryAllocate(in pSize as UIntSize, out rBlock as Pointer) returns CBool \
    binds to "MCMemoryAllocate"
@@ -94,6 +111,8 @@ private foreign handler MCStringCreateWithChars(in pChars as Pointer, in pCount 
    binds to "MCStringCreateWithChars"
 private foreign handler MCDataCreateWithBytes(in pBytes as Pointer, in pCount as LCUIndex, out rData as Data) returns CBool \
    binds to "MCDataCreateWithBytes"
+private foreign handler MCStringCreateWithCString(in pCString as Pointer, out rString as String) returns CBool \
+   binds to "MCStringCreateWithCString"
 
 --------------------------------------------------------------------------------
 
@@ -235,6 +254,67 @@ property searchResults get getSearchResults
 metadata searchResults.user_visible is "false"
 
 /**
+Syntax: get the matchCount of <widget>
+Summary: How many times <searchText> occurs in the document.
+*/
+property matchCount get getMatchCount
+metadata matchCount.user_visible is "false"
+
+/**
+Syntax: set the currentMatch of <widget> to <number>
+Syntax: get the currentMatch of <widget>
+Summary: The occurrence of <searchText> that is picked out, counted from the start of the document.
+
+Description:
+Setting it scrolls that occurrence into view and draws it in a stronger
+colour. It is 0 until one is chosen and goes back to 0 when <searchText>
+changes. A number past the last occurrence means the first and a number
+below 1 means the last, so adding or subtracting 1 steps through them all:
+
+    set the currentMatch of widget "PDF Viewer" to the currentMatch of widget "PDF Viewer" + 1
+*/
+property currentMatch get mCurrentMatch set setCurrentMatch
+metadata currentMatch.user_visible is "false"
+
+/**
+Syntax: get the pageLinks of <widget>
+Summary: Where the links on the current page go: a line for each, a page number or a URL.
+*/
+property pageLinks get getPageLinks
+metadata pageLinks.user_visible is "false"
+
+/**
+Syntax: set the openLinks of <widget> to {true | false}
+Summary: Whether a click on a web or mail link opens it.
+
+Description:
+A click on a link to another page always goes to that page. A click on a
+link to a web address (http or https) or a mail address (mailto) opens it
+in the browser or mail application when openLinks is true. Either way the
+widget sends linkClicked with the page number or the URL.
+*/
+property openLinks get mOpenLinks set setOpenLinks
+metadata openLinks.editor is "com.livecode.pi.boolean"
+metadata openLinks.label is "Open web links"
+metadata openLinks.default is "true"
+
+/**
+Syntax: set the fileMenu of <widget> to {true | false}
+Summary: Whether the right-click menu offers Save a Copy and Open in PDF App.
+*/
+property fileMenu get mFileMenu set setFileMenu
+metadata fileMenu.editor is "com.livecode.pi.boolean"
+metadata fileMenu.label is "Save and Open in menu"
+metadata fileMenu.default is "true"
+
+/**
+Syntax: get the sourcePath of <widget>
+Summary: The full path of the PDF file; <source> may be relative to the stack.
+*/
+property sourcePath get getSourcePath
+metadata sourcePath.user_visible is "false"
+
+/**
 Syntax: get the visiblePages of <widget>
 Summary: The first and last page in view, separated by a comma.
 */
@@ -317,6 +397,21 @@ private variable mDragOffset as Number
 private variable mSelectionMoved as Boolean
 private variable mLastFlip as Number
 
+-- the occurrences of the search text: how many on each page, and the one picked out
+private variable mMatchCounts as List
+private variable mMatchTotal as Integer
+private variable mCountsValid as Boolean
+private variable mCurrentMatch as Integer
+private variable mMatchPage as Integer
+private variable mMatchIndex as Integer
+
+private variable mOpenLinks as Boolean
+private variable mFileMenu as Boolean
+-- a press that may turn out to be a click on a link
+private variable mClickPending as Boolean
+private variable mDownX as Number
+private variable mDownY as Number
+
 public handler OnCreate()
    put "" into mSource
    put "" into mPassword
@@ -333,6 +428,11 @@ public handler OnCreate()
    put 0 into mScrollY
    put "" into mDragging
    put 0 into mLastFlip
+   put true into mOpenLinks
+   put true into mFileMenu
+   put false into mClickPending
+   put 0 into mDownX
+   put 0 into mDownY
    resetDocumentState()
 end handler
 
@@ -354,6 +454,16 @@ private handler resetDocumentState()
    put false into mSelected
    put the empty array into mSelectionRects
    put the empty array into mSearchRects
+   clearMatches()
+end handler
+
+private handler clearMatches()
+   put [] into mMatchCounts
+   put 0 into mMatchTotal
+   put false into mCountsValid
+   put 0 into mCurrentMatch
+   put 0 into mMatchPage
+   put 0 into mMatchIndex
 end handler
 
 private handler clearImages()
@@ -371,6 +481,8 @@ public handler OnSave(out rProperties as Array)
    put mPage into rProperties["currentPage"]
    put mSearchText into rProperties["searchText"]
    put mBackdropColor into rProperties["backdropColor"]
+   put mOpenLinks into rProperties["openLinks"]
+   put mFileMenu into rProperties["fileMenu"]
 end handler
 
 public handler OnLoad(in pProperties as Array)
@@ -394,6 +506,12 @@ public handler OnLoad(in pProperties as Array)
    end if
    if "backdropColor" is among the keys of pProperties then
       put pProperties["backdropColor"] into mBackdropColor
+   end if
+   if "openLinks" is among the keys of pProperties then
+      put pProperties["openLinks"] into mOpenLinks
+   end if
+   if "fileMenu" is among the keys of pProperties then
+      put pProperties["fileMenu"] into mFileMenu
    end if
    put false into mTriedOpen
 end handler
@@ -813,7 +931,133 @@ end handler
 private handler setSearchText(in pText as String)
    put pText into mSearchText
    put the empty array into mSearchRects
+   clearMatches()
    redraw all
+end handler
+
+private handler setOpenLinks(in pValue as Boolean)
+   put pValue into mOpenLinks
+end handler
+
+private handler setFileMenu(in pValue as Boolean)
+   put pValue into mFileMenu
+end handler
+
+private handler getSourcePath() returns String
+   if mSource is "" then
+      return ""
+   end if
+   return resolvedSource()
+end handler
+
+-- Counts the occurrences of the search text on every page, once.
+private handler ensureMatchCounts()
+   if mCountsValid then
+      return
+   end if
+   put [] into mMatchCounts
+   put 0 into mMatchTotal
+   if mSearchText is not "" and mDocument is not nothing then
+      variable tPage as Integer
+      repeat with tPage from 1 up to mPageCount
+         variable tCount as Integer
+         put searchPage(tPage, false) into tCount
+         push tCount onto mMatchCounts
+         add tCount to mMatchTotal
+      end repeat
+   end if
+   put true into mCountsValid
+end handler
+
+private handler getMatchCount() returns Integer
+   if not ensureDocument() then
+      return 0
+   end if
+   ensureMatchCounts()
+   return mMatchTotal
+end handler
+
+private handler setCurrentMatch(in pMatch as Number)
+   if not ensureDocument() then
+      return
+   end if
+   ensureMatchCounts()
+   if mMatchTotal is 0 then
+      put 0 into mCurrentMatch
+      return
+   end if
+   variable tMatch as Integer
+   put the rounded of pMatch into tMatch
+   if tMatch < 1 then
+      put mMatchTotal into tMatch
+   else if tMatch > mMatchTotal then
+      put 1 into tMatch
+   end if
+   put tMatch into mCurrentMatch
+   -- which page it is on, and which occurrence on that page
+   variable tBefore as Integer
+   put 0 into tBefore
+   variable tPage as Integer
+   repeat with tPage from 1 up to mPageCount
+      variable tOnPage as Integer
+      put mMatchCounts[tPage] into tOnPage
+      if tMatch <= tBefore + tOnPage then
+         put tPage into mMatchPage
+         put tMatch - tBefore into mMatchIndex
+         exit repeat
+      end if
+      add tOnPage to tBefore
+   end repeat
+   showMatch()
+end handler
+
+-- Brings the occurrence picked out into view.
+private handler showMatch()
+   if mDisplayMode is "single" then
+      goToPage(mMatchPage)
+   end if
+   ensureLayout()
+   variable tMatches as List
+   put searchRectsOnPage(mMatchPage) into tMatches
+   variable tHasRect as Boolean
+   put false into tHasRect
+   variable tRect as List
+   if mMatchIndex <= the number of elements in tMatches then
+      variable tRects as List
+      put tMatches[mMatchIndex] into tRects
+      if the number of elements in tRects > 0 then
+         put tRects[1] into tRect
+         put true into tHasRect
+      end if
+   end if
+   if not tHasRect then
+      goToPage(mMatchPage)
+      return
+   end if
+
+   variable tY as Number
+   put mScrollY into tY
+   variable tTop as Number
+   variable tBottom as Number
+   put mTops[mMatchPage] + tRect[2] * mScaleInUse into tTop
+   put mTops[mMatchPage] + tRect[4] * mScaleInUse into tBottom
+   if tTop < mScrollY + 10 or tBottom > mScrollY + my height - 10 then
+      put tTop - my height / 3 into tY
+   end if
+   variable tX as Number
+   put mScrollX into tX
+   if mDocWidth > viewWidth() then
+      variable tPageLeft as Number
+      put (mDocWidth - mWidths[mMatchPage] * mScaleInUse) / 2 into tPageLeft
+      variable tLeft as Number
+      variable tRight as Number
+      put tPageLeft + tRect[1] * mScaleInUse into tLeft
+      put tPageLeft + tRect[3] * mScaleInUse into tRight
+      if tLeft < mScrollX + 10 or tRight > mScrollX + viewWidth() - 10 then
+         put tLeft - viewWidth() / 3 into tX
+      end if
+   end if
+   scrollTo(tX, tY)
 end handler
 
 private handler setBackdropColor(in pColor as String)
@@ -1074,12 +1318,10 @@ private handler searchPage(in pPage as Integer, in pKeepRects as Boolean) return
                repeat while FPDFText_FindNext(tSearch) is not 0
                   add 1 to tMatches
                   if pKeepRects then
+                     -- one list of rectangles for each occurrence
                      variable tFound as List
                      put rectsOfChars(tPagePtr, tTextPtr, pPage, FPDFText_GetSchResultIndex(tSearch), FPDFText_GetSchCount(tSearch)) into tFound
-                     variable tRect as List
-                     repeat for each element tRect in tFound
-                        push tRect onto tRects
-                     end repeat
+                     push tFound onto tRects
                   end if
                end repeat
                FPDFText_FindClose(tSearch)
@@ -1166,6 +1408,122 @@ private handler charAtPoint(in pPage as Integer, in pX as Number, in pY as Numbe
       return -1
    end if
    return tChar
+end handler
+
+--------------------------------------------------------------------------------
+-- Links
+
+-- Where a link goes: a page number, a URL, or empty if it goes nowhere
+-- the viewer can follow.
+private unsafe handler targetOfLink(in pLink as Pointer) returns String
+   variable tURL as String
+   put "" into tURL
+   variable tDest as optional Pointer
+   put FPDFLink_GetDest(mDocument, pLink) into tDest
+   if tDest is nothing then
+      variable tAction as optional Pointer
+      put FPDFLink_GetAction(pLink) into tAction
+      if tAction is nothing then
+         return ""
+      end if
+      variable tType as Integer
+      put FPDFAction_GetType(tAction) into tType
+      if tType is 1 then
+         -- go to a place in this document
+         put FPDFAction_GetDest(mDocument, tAction) into tDest
+      else if tType is 3 then
+         -- a URI, given as 7-bit text with a zero at the end
+         variable tBuffer as Pointer
+         if MCMemoryAllocate(4096, tBuffer) then
+            variable tLength as Integer
+            put FPDFAction_GetURIPath(mDocument, tAction, tBuffer, 4096) into tLength
+            if tLength > 1 and tLength <= 4096 then
+               MCStringCreateWithCString(tBuffer, tURL)
+            end if
+            MCMemoryDeallocate(tBuffer)
+         end if
+         return tURL
+      end if
+   end if
+   if tDest is nothing then
+      return ""
+   end if
+   variable tPage as Integer
+   put FPDFDest_GetDestPageIndex(mDocument, tDest) + 1 into tPage
+   if tPage < 1 or tPage > mPageCount then
+      return ""
+   end if
+   return tPage formatted as string
+end handler
+
+-- Where the link under a point of the widget goes; empty if there is none.
+private handler linkAtPoint(in pPage as Integer, in pX as Number, in pY as Number) returns String
+   variable tRect as List
+   put pageRect(pPage) into tRect
+   variable tTarget as String
+   put "" into tTarget
+   unsafe
+      variable tPagePtr as optional Pointer
+      put FPDF_LoadPage(mDocument, pPage - 1) into tPagePtr
+      if tPagePtr is not nothing then
+         variable tPageX as Number
+         variable tPageY as Number
+         FPDF_DeviceToPage(tPagePtr, 0, 0, the rounded of (mWidths[pPage] * 100), the rounded of (mHeights[pPage] * 100), 0, \
+               the rounded of ((pX - tRect[1]) / mScaleInUse * 100), the rounded of ((pY - tRect[2]) / mScaleInUse * 100), tPageX, tPageY)
+         variable tLink as optional Pointer
+         put FPDFLink_GetLinkAtPoint(tPagePtr, tPageX, tPageY) into tLink
+         if tLink is not nothing then
+            put targetOfLink(tLink) into tTarget
+         end if
+         FPDF_ClosePage(tPagePtr)
+      end if
+   end unsafe
+   return tTarget
+end handler
+
+private handler getPageLinks() returns String
+   variable tResult as String
+   put "" into tResult
+   if not ensureDocument() then
+      return tResult
+   end if
+   unsafe
+      variable tPagePtr as optional Pointer
+      put FPDF_LoadPage(mDocument, mPage - 1) into tPagePtr
+      if tPagePtr is not nothing then
+         variable tStart as Integer
+         put 0 into tStart
+         variable tLink as optional Pointer
+         repeat while FPDFLink_Enumerate(tPagePtr, tStart, tLink) is not 0
+            if tLink is not nothing then
+               variable tTarget as String
+               put targetOfLink(tLink) into tTarget
+               if tTarget is not "" then
+                  if tResult is not "" then
+                     put "\n" after tResult
+                  end if
+                  put tTarget after tResult
+               end if
+            end if
+         end repeat
+         FPDF_ClosePage(tPagePtr)
+      end if
+   end unsafe
+   return tResult
+end handler
+
+-- Goes where a link leads and tells the script.
+private handler followLink(in pTarget as String)
+   variable tPage as optional Number
+   put pTarget parsed as number into tPage
+   if tPage is not nothing then
+      goToPage(the rounded of tPage)
+   else if mOpenLinks then
+      if pTarget begins with "http://" or pTarget begins with "https://" or pTarget begins with "mailto:" then
+         execute script "launch url param(1)" with [pTarget]
+      end if
+   end if
+   post "linkClicked" with [pTarget]
 end handler
 
 -- Letters, digits and anything outside ASCII count as part of a word.
@@ -1348,8 +1706,19 @@ public handler OnPaint()
       end if
 
       if mSearchText is not "" then
-         set the paint of this canvas to solid paint with color [1, 0.82, 0, 0.4]
-         fillRects(searchRectsOnPage(tPage), tRect)
+         variable tMatches as List
+         put searchRectsOnPage(tPage) into tMatches
+         variable tMatch as Integer
+         repeat with tMatch from 1 up to the number of elements in tMatches
+            if mCurrentMatch > 0 and tPage is mMatchPage and tMatch is mMatchIndex then
+               set the paint of this canvas to solid paint with color [1, 0.4, 0, 0.55]
+            else
+               set the paint of this canvas to solid paint with color [1, 0.82, 0, 0.4]
+            end if
+            variable tMatchRects as List
+            put tMatches[tMatch] into tMatchRects
+            fillRects(tMatchRects, tRect)
+         end repeat
       end if
       if tHasSelection and tPage >= tSel[1] and tPage <= tSel[3] then
          set the paint of this canvas to solid paint with color [0.2, 0.45, 1, 0.3]
@@ -1404,6 +1773,7 @@ end handler
 
 public handler OnMouseDown()
    put "" into mDragging
+   put false into mClickPending
    if not ensureDocument() then
       return
    end if
@@ -1432,6 +1802,10 @@ public handler OnMouseDown()
       put tY - tThumb[2] into mDragOffset
       return
    end if
+
+   put true into mClickPending
+   put tX into mDownX
+   put tY into mDownY
 
    -- text
    variable tHadSelection as Boolean
@@ -1524,6 +1898,9 @@ public handler OnMouseUp()
    variable tWas as String
    put mDragging into tWas
    put "" into mDragging
+   variable tClick as Boolean
+   put mClickPending into tClick
+   put false into mClickPending
    if tWas is "select" and mDocument is not nothing then
       -- the mouse may have gone up somewhere it never reported moving to
       extendSelectionTo(the x of the mouse position, the y of the mouse position)
@@ -1532,14 +1909,36 @@ public handler OnMouseUp()
       -- a plain click selects nothing
       clearSelection()
    end if
+   variable tMoved as Boolean
+   put mSelectionMoved into tMoved
    if tWas is "select" or mSelectionMoved then
       put false into mSelectionMoved
       post "selectionChanged"
+   end if
+
+   -- a click that selected nothing follows the link under it
+   if tClick and not tMoved and mDocument is not nothing then
+      variable tX as Number
+      variable tY as Number
+      put the x of the mouse position into tX
+      put the y of the mouse position into tY
+      if tX - mDownX < 4 and mDownX - tX < 4 and tY - mDownY < 4 and mDownY - tY < 4 then
+         variable tPage as Integer
+         put pageAtPoint(tX, tY) into tPage
+         if tPage > 0 then
+            variable tTarget as String
+            put linkAtPoint(tPage, tX, tY) into tTarget
+            if tTarget is not "" then
+               followLink(tTarget)
+            end if
+         end if
+      end if
    end if
 end handler
 
 public handler OnMouseCancel()
    put "" into mDragging
+   put false into mClickPending
 end handler
 
 --------------------------------------------------------------------------------
@@ -1762,7 +2161,13 @@ private handler showContextMenu()
    else
       put "(Copy" into tMenu
    end if
+   if mSearchText is not "" then
+      put "\n-\nNext Match\nPrevious Match" after tMenu
+   end if
    put "\n-\nFit Width\nFit Page\nActual Size\n-\nContinuous\nSingle Page" after tMenu
+   if mFileMenu and mDocument is not nothing then
+      put "\n-\nSave a Copy...\nOpen in PDF App" after tMenu
+   end if
    popup menu tMenu at the mouse position
    variable tChoice as optional any
    put the result into tChoice
@@ -1781,6 +2186,23 @@ private handler showContextMenu()
       setDisplayMode("continuous")
    else if tChoice is "Single Page" then
       setDisplayMode("single")
+   else if tChoice is "Next Match" then
+      setCurrentMatch(mCurrentMatch + 1)
+   else if tChoice is "Previous Match" then
+      setCurrentMatch(mCurrentMatch - 1)
+   else if tChoice is "Save a Copy..." then
+      -- the file itself is copied, so the copy is the original PDF
+      execute script \
+            "local tName\n" & \
+            "set the itemDelimiter to slash\n" & \
+            "put the last item of param(1) into tName\n" & \
+            "ask file \qSave a copy as:\q with tName\n" & \
+            "if it is not empty and it is not param(1) then\n" & \
+            "   put URL (\qbinfile:\q & param(1)) into URL (\qbinfile:\q & it)\n" & \
+            "end if\n" \
+            with [resolvedSource()]
+   else if tChoice is "Open in PDF App" then
+      execute script "launch document param(1)" with [resolvedSource()]
    end if
 end handler
 

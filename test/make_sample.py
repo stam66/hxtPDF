@@ -2,7 +2,8 @@
 """Writes test/sample.pdf, the two-page file the headless test checks exactly.
 
 Page 1 (300 x 200 pt): red, green and blue squares across the top and the
-text "Hello PDF" at 20,50.  Page 2: the text "Second page".
+text "Hello PDF" at 20,50; the red square is a link to page 2 and the blue
+square a link to https://example.com/.  Page 2: the text "Second page".
 """
 import os
 
@@ -15,11 +16,15 @@ page2 = b"BT /F1 24 Tf 20 50 Td (Second page) Tj ET"
 objs = [
     b"<< /Type /Catalog /Pages 2 0 R >>",
     b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
-    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> >>",
+    b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 7 0 R >> >> /Annots [8 0 R 9 0 R] >>",
     stream(page1),
     b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>",
     stream(page2),
     b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    # two links with no border, so the page looks the same: the red square
+    # goes to page 2 and the blue square to a web address
+    b"<< /Type /Annot /Subtype /Link /Rect [0 100 100 200] /Border [0 0 0] /Dest [5 0 R /Fit] >>",
+    b"<< /Type /Annot /Subtype /Link /Rect [200 100 300 200] /Border [0 0 0] /A << /S /URI /URI (https://example.com/) >> >>",
 ]
 out = b"%PDF-1.4\n"
 offsets = []
