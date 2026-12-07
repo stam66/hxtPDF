@@ -18,7 +18,7 @@ use com.livecode.foreign
 
 metadata title is "PDF Viewer"
 metadata author is "Stam Kapetanakis"
-metadata version is "0.3.5"
+metadata version is "0.3.6"
 metadata preferredSize is "420,540"
 metadata svgicon is "M6,2 L20,2 L26,8 L26,30 L6,30 Z M20,2 L20,8 L26,8 M10,14 L22,14 M10,18 L22,18 M10,22 L22,22 M10,26 L18,26"
 
@@ -1692,7 +1692,13 @@ private handler keysScript() returns String
          "      set the clipboardData[\qtext\q] to the selectionText of sViewer\n" & \
          "      exit commandKeyDown\n" & \
          "   end if\n" & \
-         "   -- Command or Control with + (or =), - and 0: larger, smaller, fit width\n" & \
+         "   -- Command or Control with + (or =) and -: larger, smaller.  With\n" & \
+         "   -- Option or Alt as well, 0: fit width (Command-0 alone is the IDE's\n" & \
+         "   -- Pointer Tool).  Option-0 on a Mac can arrive as the ordinal sign.\n" & \
+         "   if pKey is \q0\q or pKey is numToCodepoint(186) then\n" & \
+         "      if the optionKey is not down then pass commandKeyDown\n" & \
+         "      put \q0\q into pKey\n" & \
+         "   end if\n" & \
          "   if pKey is not among the items of \q=,+,-,0\q then pass commandKeyDown\n" & \
          "   if not hasKeys(the long id of the target) then pass commandKeyDown\n" & \
          "   if the pageCount of sViewer is 0 then pass commandKeyDown\n" & \

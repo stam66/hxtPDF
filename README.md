@@ -33,7 +33,8 @@ keys act on it:
 | Left, Right | scroll sideways when the page is wider than the view; otherwise, in single-page display, the previous or next page |
 | Page Up, Page Down | scroll by a screenful; in single-page display, turn the page when the whole page is in view |
 | Home, End | the first page, the end of the last |
-| Command with + (or =), -, 0 (Control on Windows and Linux) | larger, smaller, back to fit width |
+| Command with + (or =), - (Control on Windows and Linux) | larger, smaller |
+| Command-Option-0 (Control-Alt-0 on Windows and Linux) | back to fit width |
 
 A widget gets no key events, so the viewer does this with a small back script
 it installs (`revHXTPDFViewerKeys`) that handles the engine's `copyKey`,
