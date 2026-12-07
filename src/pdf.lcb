@@ -1,10 +1,10 @@
-/*
-PDF library for HyperXTalk: opens PDF files, reports page count and page
+/**
+Opens PDF files, reports page count and page
 size, extracts page text and renders pages to pixel data, using PDFium
 (https://pdfium.googlesource.com/pdfium/) through LCB's foreign function
 interface.  There is no C glue: every PDFium call is bound directly.
 
-Proof of concept.  A document is referred to from script by the integer
+A document is referred to from script by the integer
 that pdfOpen returns.  Pages are numbered from 1.
 */
 

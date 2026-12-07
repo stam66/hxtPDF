@@ -1,5 +1,5 @@
-/*
-PDF Viewer widget for HyperXTalk.  Shows a PDF file as one long scrolling
+/**
+Shows a PDF file as one long scrolling
 document or one page at a time, with text selection, zoom and search
 highlighting.  Rendering is done by PDFium, bound directly through LCB's
 foreign function interface (see pdf.lcb for the same bindings as a library).
