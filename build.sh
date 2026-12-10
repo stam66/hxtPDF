@@ -37,6 +37,7 @@ build_extension() {
   fi
   copy_lib pdfium-mac-arm64/lib/libpdfium.dylib arm64-mac pdfium.dylib
   copy_lib pdfium-linux-x64/lib/libpdfium.so x86_64-linux pdfium.so
+  copy_lib pdfium-linux-arm64/lib/libpdfium.so arm64-linux pdfium.so
   copy_lib pdfium-win-x64/bin/pdfium.dll x86_64-win32 pdfium.dll
   if [ -f "$PKG/module.lcm" ] && command -v zip > /dev/null; then
     rm -f "$OUT/$1.lce"

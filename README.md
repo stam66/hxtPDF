@@ -9,6 +9,7 @@ directly. The two are separate extensions and each works without the other.
 |---|---|---|
 | macOS arm64 | `arm64-mac` | by hand, development engine 0.9.16 |
 | Linux x86_64 | `x86_64-linux` | released 0.9.15 engine, headless |
+| Linux arm64 | `arm64-linux` | development engine 0.9.16 (Ubuntu VM), headless and in the IDE |
 | Windows x64 | `x86_64-win32` | CI, released 0.9.15 engine, headless |
 
 The compiled module is the same file on every platform; only PDFium differs.
@@ -175,6 +176,7 @@ release `chromium/8193` (PDFium 160.0.8193.0). Each folder has its licences.
 |---|---|
 | `pdfium-mac-arm64.tgz` | `c300f2e27aa33b08d68ca0170491a0d99197eea932f63b817d57745d0ab22ca0` |
 | `pdfium-linux-x64.tgz` | `36c4e0662cd8189e43a67632dc39ed895ff80d68d51213058f17cc2d186845d3` |
+| `pdfium-linux-arm64.tgz` | `b1277515589da87eff56325f56cbd2cf1c7e5a0cf9ab5ef82af46f3690d36792` |
 | `pdfium-win-x64.tgz` | `7af887b8d1644395b5b2f536c67e58c8901e6cd5d3ae78b6d1aa94e6cb92017f` |
 
 ## Licence
